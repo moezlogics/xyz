@@ -1,0 +1,74 @@
+/* Account pages: on phones their own teal top bar (back, title, home) takes the site header's place;
+   on desktop the site header and side rail are enough */
+@media (max-width: 1023px) {
+  body.page-account-app .xa-bar {
+    display: none !important;
+  }
+}
+@media (min-width: 1024px) {
+  .acct-app-topnav {
+    display: none !important;
+  }
+}
+
+body.page-account-app {
+  padding-top: 0 !important;
+  background: #ffffff !important;
+}
+
+.acct-app-topnav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 8px;
+  background: var(--theme-primary, #249990);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.acct-app-topnav-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 1.1rem;
+  text-decoration: none;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.acct-app-topnav-btn:hover,
+.acct-app-topnav-btn:active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.acct-app-topnav-spacer {
+  pointer-events: none;
+}
+
+.acct-app-topnav .acct-app-topnav-logo {
+  color: #fff;
+}
+.acct-app-topnav-title {
+  flex: 1;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+}
+
+.acct-app-shell {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+}

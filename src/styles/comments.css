@@ -1,0 +1,322 @@
+/*
+ * Comments on a novel page: a chat-style box on top (type, tap send),
+ * then the comments as speech bubbles. Large text and tap targets for phones.
+ * Everything is scoped to .nc so it wins over the older .sp-comment-* rules.
+ */
+.nc {
+  --nc-btn: var(--theme-primary, #249990);
+  --nc-link: var(--theme-secondary, #186d66);
+  --nc-ink: #13201f;
+  --nc-muted: #546664;
+  --nc-line: #dbe4e3;
+  --nc-soft: #f3f6f6;
+}
+.nc .sp-comments-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--nc-ink);
+}
+.nc-count {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--nc-soft);
+  color: var(--nc-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* ── the box you write in ───────────────────────────────── */
+.nc-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 10px;
+  border: 1px solid var(--nc-line);
+  border-radius: 18px;
+  background: #fff;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.nc-box:focus-within {
+  border-color: var(--nc-btn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nc-btn) 16%, transparent);
+}
+.nc-name,
+.nc-text {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--nc-line);
+  background: var(--nc-soft);
+  color: var(--nc-ink);
+  font: inherit;
+  font-size: 16px; /* 16px: phones don't zoom in on tap */
+  outline: none;
+}
+.nc-name {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+}
+.nc-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.nc-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  max-height: 220px;
+  padding: 12px 16px;
+  border-radius: 23px;
+  line-height: 1.45;
+  resize: none;
+  overflow-y: auto;
+}
+.nc-name:focus,
+.nc-text:focus {
+  background: #fff;
+}
+.nc-name::placeholder,
+.nc-text::placeholder {
+  color: #7b8b89;
+}
+.nc-send {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--nc-btn);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.nc-send:active {
+  transform: scale(0.94);
+}
+.nc-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}
+.nc-send:focus-visible,
+.nc-as button:focus-visible,
+.nc .sp-comment-action-btn:focus-visible,
+.nc-load-more:focus-visible {
+  outline: 2px solid var(--nc-btn);
+  outline-offset: 2px;
+}
+.nc-spin {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: nc-spin 0.8s linear infinite;
+}
+@keyframes nc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.nc-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 6px;
+  font-size: 0.9rem;
+  color: var(--nc-muted);
+}
+.nc-as b {
+  color: var(--nc-ink);
+}
+.nc-as button {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--nc-link);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nc-hint {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 0.82rem;
+  color: var(--nc-muted);
+}
+.nc-hint.low {
+  color: #b45309;
+}
+.nc .sp-alert {
+  margin: 0;
+  border-radius: 12px;
+  font-size: 0.92rem;
+}
+
+/* ── the comments ───────────────────────────────────────── */
+.nc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.nc .sp-comment-thread {
+  margin: 0;
+  gap: 12px;
+}
+.nc .sp-comment-node {
+  gap: 10px;
+}
+.nc .sp-comment-avatar-wrap,
+.nc .sp-comment-avatar,
+.nc .guest-letter-avatar {
+  width: 40px;
+  height: 40px;
+}
+.nc .guest-letter-avatar {
+  font-size: 1rem;
+}
+.nc-body {
+  flex: 1;
+  min-width: 0;
+}
+.nc .sp-comment-content {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 4px 18px 18px 18px;
+  background: var(--nc-soft);
+}
+.nc .sp-comment-header {
+  margin: 0 0 2px;
+}
+.nc .sp-comment-author-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--nc-ink);
+}
+.nc .sp-comment-text {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #1d2b2a;
+}
+.nc .sp-reply-to {
+  font-size: 0.82rem;
+}
+.nc .sp-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 2px 0 0 10px;
+  font-size: 0.85rem;
+}
+.nc .sp-comment-date {
+  font-size: 0.82rem;
+  color: var(--nc-muted) !important;
+}
+.nc .sp-comment-action-btn {
+  min-height: 32px;
+  padding: 0 4px;
+  color: var(--nc-link);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+.nc .sp-comment-node.sp-comment-new > .nc-body > .sp-comment-content {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nc-btn) 45%, transparent);
+}
+.nc .sp-comment-replies-list {
+  margin: 0 0 0 20px;
+  padding-left: 14px;
+  border-left: 2px solid var(--nc-line);
+  gap: 12px;
+}
+.nc .sp-comment-replies-list .sp-comment-avatar-wrap,
+.nc .sp-comment-replies-list .sp-comment-avatar,
+.nc .sp-comment-replies-list .guest-letter-avatar {
+  width: 32px;
+  height: 32px;
+}
+.nc .sp-comment-replies-list .guest-letter-avatar {
+  font-size: 0.85rem;
+}
+.nc .sp-more-replies {
+  align-self: flex-start;
+}
+.nc .sp-reply-form-wrap {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.nc .sp-reply-form-wrap .nc-box {
+  margin: 0;
+}
+.nc .sp-thread-msg {
+  margin: 0;
+}
+.nc-load-more {
+  display: block;
+  width: 100%;
+  height: 48px;
+  border: 1px solid var(--nc-line);
+  border-radius: 24px;
+  background: #fff;
+  color: var(--nc-link);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nc-empty {
+  margin: 0;
+  padding: 18px 16px;
+  border-radius: 16px;
+  background: var(--nc-soft);
+  color: var(--nc-muted);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+/* small phones: less indent, so the text keeps its width */
+@media (max-width: 480px) {
+  .nc .sp-comment-replies-list {
+    margin-left: 12px;
+    padding-left: 10px;
+  }
+  .nc .sp-comment-avatar-wrap,
+  .nc .sp-comment-avatar,
+  .nc .guest-letter-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .nc-box {
+    padding: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nc-box,
+  .nc-send {
+    transition: none;
+  }
+  .nc-spin {
+    animation-duration: 2s;
+  }
+}
