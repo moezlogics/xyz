@@ -10,6 +10,7 @@ import { parseHeadSnippets } from "./HeadSnippet";
 import InstantNav from "./InstantNav";
 import JsonLd from "./JsonLd";
 import { orgSchema, websiteSchema } from "@/lib/seo";
+import { NOINDEX_VALUE, siteNoindex } from "@/lib/noindex";
 import { toAdConfig } from "@/lib/ads";
 import { AdProvider } from "./ads/AdSlot";
 
@@ -46,6 +47,8 @@ export default async function HtmlShell({ bodyClass, children }: { bodyClass: st
       <head>
         <style dangerouslySetInnerHTML={{ __html: vars }} />
         <meta name="theme-color" content={s.theme_primary} />
+        {/* test copy of the site: keep every page out of search engines */}
+        {siteNoindex() ? <meta name="robots" content={NOINDEX_VALUE} /> : null}
         {/* phones must not turn numbers / emails / addresses in episode text into tappable links */}
         <meta name="format-detection" content="telephone=no, email=no, address=no, date=no" />
         {verify.map((v) => (

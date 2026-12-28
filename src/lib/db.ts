@@ -5,7 +5,7 @@ import { MongoClient, BSON, type Db, type Document, type Collection } from "mong
 import type * as T from "./types";
 
 const uri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017";
-const dbName = process.env.MONGODB_DB || "novels";
+const dbName = process.env.MONGODB_DB || "kitabnagrixyz";
 
 type G = typeof globalThis & { _knMongo?: Promise<MongoClient>; _knIndexes?: Promise<void> };
 const g = globalThis as G;

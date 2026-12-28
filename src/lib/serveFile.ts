@@ -1,4 +1,5 @@
 import "server-only";
+import { NOINDEX_VALUE, siteNoindex } from "./noindex";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -56,6 +57,7 @@ export async function serveStorage(req: Request, rel: string): Promise<Response>
     "X-Content-Type-Options": "nosniff",
   };
   if (ext === ".svg") headers["Content-Security-Policy"] = "script-src 'none'";
+  if (siteNoindex()) headers["X-Robots-Tag"] = NOINDEX_VALUE;
   if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
 
   const range = req.headers.get("range");

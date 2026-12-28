@@ -45,8 +45,12 @@ async function main() {
   const mode = process.argv[2] || "import";
   const ifEmpty = process.argv.includes("--if-empty");
   const uri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017";
-  const dbName = process.env.MONGODB_DB || "novels";
+  const dbName = process.env.MONGODB_DB || "kitabnagrixyz";
 
+  if (dbName === "novels") {
+    console.error('MONGODB_DB is "novels" (the kitabnagri.com.pk database). This project uses its own database: set MONGODB_DB=kitabnagrixyz in .env');
+    process.exit(1);
+  }
   const client = await new MongoClient(uri).connect();
   const db = client.db(dbName);
 

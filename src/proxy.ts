@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { CATEGORY_BASE, RESERVED_SLUGS, WRITER_BASE, pagedPath } from "@/lib/urls";
+import { NOINDEX_VALUE, siteNoindex } from "@/lib/noindex";
 
 /**
  * Old URLs → the right address, before any page runs.
@@ -57,6 +58,12 @@ function go(req: NextRequest, path: string, qs?: URLSearchParams) {
 }
 
 export function proxy(req: NextRequest) {
+  const res = route(req);
+  if (siteNoindex()) res.headers.set("X-Robots-Tag", NOINDEX_VALUE);
+  return res;
+}
+
+function route(req: NextRequest): NextResponse {
   const url = new URL(req.url);
   const { pathname, search } = url;
   const host = req.headers.get("host") || "";

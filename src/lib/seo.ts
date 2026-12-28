@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { Settings } from "./types";
 import { mediaUrl, stripTags } from "./utils";
 import { categoryPath, novelPath, writerPath } from "./urls";
+import { NOINDEX_VALUE, siteNoindex } from "./noindex";
 
 /** Absolute image URL for Open Graph (WhatsApp / Facebook need full URLs). */
 export function ogImage(path: string | null | undefined, base: string): string {
@@ -40,7 +41,7 @@ export function buildMeta(s: Settings, base: string, raw: MetaInput): Metadata {
   const m = { ...raw, title: cleanText(raw.title), description: metaDescription(raw.description) };
   const url = base + m.path;
   const img = m.image || ogImage(s.homepage_featured_image || s.site_logo, base);
-  const robots = m.robots || "index, follow";
+  const robots = siteNoindex() ? NOINDEX_VALUE : m.robots || "index, follow";
   const other: Record<string, string> = { publisher: s.site_name };
   if (m.published) other["publish-date"] = m.published;
   if (m.modified) other["modified-date"] = m.modified;

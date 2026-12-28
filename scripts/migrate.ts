@@ -45,7 +45,7 @@ async function main() {
     dateStrings: false,
   });
   const mongo = await new MongoClient(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017").connect();
-  const db = mongo.db(process.env.MONGODB_DB || "novels");
+  const db = mongo.db(process.env.MONGODB_DB || "kitabnagrixyz");
 
   const tables = new Set(((await my.query("SHOW TABLES"))[0] as Record<string, string>[]).map((r) => Object.values(r)[0]));
   const rows = async (t: string): Promise<Record<string, unknown>[]> => (tables.has(t) ? ((await my.query(`SELECT * FROM \`${t}\``))[0] as Record<string, unknown>[]) : []);

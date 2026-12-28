@@ -12,7 +12,8 @@
     "import:xyz": "node scripts/import-xyz.mjs && node scripts/xyz-titles.mjs",
     "create-admin": "tsx scripts/create-admin.ts",
     "icons": "node tools/gen_icons.js",
-    "prebuild": "node scripts/icons-site.mjs && node scripts/db-seed.mjs import --if-empty"
+    "prebuild": "node scripts/icons-site.mjs && node scripts/db-seed.mjs import --if-empty",
+    "setup": "node scripts/setup.mjs"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",

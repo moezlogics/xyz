@@ -42,3 +42,6 @@ next-env.d.ts
 
 /storage/
 !/storage/.gitkeep
+
+# deploy zips (they hold the server .env)
+/deploy/

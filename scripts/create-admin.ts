@@ -23,7 +23,7 @@ async function main() {
     process.exit(1);
   }
   const client = await new MongoClient(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017").connect();
-  const db = client.db(process.env.MONGODB_DB || "novels");
+  const db = client.db(process.env.MONGODB_DB || "kitabnagrixyz");
   const admins = db.collection<{ _id: number; username: string; email: string; password: string; role: string; bio: string; profile_pic: string; created_at: Date }>("admin_users");
   const hash = await bcrypt.hash(password, 10);
   const existing = await admins.findOne({ username });
