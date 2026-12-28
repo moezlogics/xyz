@@ -2,8 +2,8 @@
  * First-time server setup (safe to run again):  npm run setup   (deploy.sh runs it for you)
  *
  *   1. checks .env
- *   2. makes the MongoDB user of this site if it does not exist yet (asks once for the
- *      MongoDB admin login of the server)
+ *   2. makes the MongoDB user of this site if MongoDB has no login turned on; when it
+ *      does, the user is made by make-db.sh (deploy.sh runs it when started as root)
  *   3. fills an EMPTY database with all novels, genres, writers and settings from
  *      data/seed.ejson — a database that already has novels is never touched
  *   4. asks for an admin panel login if there is none yet
@@ -89,14 +89,16 @@ async function makeDbUser(uri, dbName) {
   const open = await tryOpen(`mongodb://${u.host}/`, userDb);
   if (!open.error) return create(open.client);
 
-  console.log(`\n  MongoDB user "${user}" is not there yet. It is made once, with the server's MongoDB admin login`);
-  console.log("  (the admin user made when kitabnagri.com.pk was set up).\n");
-  let adminUri = process.env.MONGO_ADMIN_URI || "";
+  // MongoDB wants a login: the user is made once by make-db.sh (as root, asks nothing)
+  const adminUri = process.env.MONGO_ADMIN_URI || "";
   if (!adminUri) {
-    const au = process.env.MONGO_ADMIN_USER || (await ask("  MongoDB admin username: "));
-    const ap = process.env.MONGO_ADMIN_PASS || (await ask("  MongoDB admin password (not shown): ", true));
-    if (!au || !ap) stop("No admin login given. Run `npm run setup` again in the terminal.");
-    adminUri = `mongodb://${encodeURIComponent(au)}:${encodeURIComponent(ap)}@${u.host}/?authSource=admin`;
+    const script = path.resolve("make-db.sh");
+    console.error(`\n  ✗ The database login "${user}" is not on this server yet.`);
+    console.error("    Log in as root and run (it makes the login first, asks nothing):");
+    console.error(`      bash ${path.resolve("deploy.sh")}`);
+    if (!fs.existsSync(script)) console.error("    (make-db.sh is not in the site folder any more — take it again from 1-site-files.zip)");
+    console.error("");
+    process.exit(1);
   }
   const admin = await tryOpen(adminUri, "admin");
   if (admin.error) stop(`Could not log in to MongoDB as admin: ${admin.error.message}`);

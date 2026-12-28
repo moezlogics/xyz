@@ -1,9 +1,38 @@
 #!/usr/bin/env bash
-# Puts the site live. The same one command for the first time and for every update:
-#   bash deploy.sh
+# Puts the site live. The same one command for the first time and for every update,
+# as root (or as the site user):
+#   bash /home/<site-user>/htdocs/<domain>/deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
+if [ "$(id -u)" = "0" ]; then
+  # Started as root: make the database login (first time only), then do the rest as
+  # the site user, so the files and the running site belong to it (File Manager keeps working).
+  DIR="$(pwd)"
+  OWNER=$(stat -c %U "$DIR")
+  if [ "$OWNER" = "root" ]; then
+    echo "✗ $DIR belongs to root. It must belong to the site user (the folder CloudPanel made)."; exit 1
+  fi
+  OWNER_HOME=$(getent passwd "$OWNER" | cut -d: -f6)
+
+  if [ -f make-db.sh ]; then
+    KN_FROM_DEPLOY=1 bash make-db.sh   # deletes itself when done
+  fi
+
+  # Node.js of the site user (CloudPanel installs it with nvm in the user's home)
+  NVM_NODES="$OWNER_HOME/.nvm/versions/node"
+  WANT=""
+  [ -f "$OWNER_HOME/.nvm/alias/default" ] && WANT=$(tr -d ' \r\n' < "$OWNER_HOME/.nvm/alias/default") && WANT=${WANT#v}
+  NODE_BIN=$(ls -d "$NVM_NODES"/v"$WANT"*/bin 2>/dev/null | sort -V | tail -1 || true)
+  [ -n "$NODE_BIN" ] || NODE_BIN=$(ls -d "$NVM_NODES"/v*/bin 2>/dev/null | sort -V | tail -1 || true)
+  if [ -z "$NODE_BIN" ] && command -v node >/dev/null 2>&1; then NODE_BIN=$(dirname "$(command -v node)"); fi
+  if [ -z "$NODE_BIN" ]; then
+    echo "✗ Node.js not found for $OWNER. In CloudPanel open this site → Settings and pick Node.js 22 (or 20)."; exit 1
+  fi
+
+  echo; echo "Continuing as the site user \"$OWNER\" …"
+  exec su -s /bin/bash "$OWNER" -c "export HOME='$OWNER_HOME' PATH='$NODE_BIN':/usr/local/bin:/usr/bin:/bin; cd '$DIR' && bash deploy.sh"
+fi
 if [ ! -f .env ]; then
   echo "✗ The .env file is missing in $(pwd)"; exit 1
 fi
