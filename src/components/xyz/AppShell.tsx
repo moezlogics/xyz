@@ -9,7 +9,7 @@ import { menuHref, thumbUrl } from "@/lib/utils";
 import { shortCat } from "@/lib/xyzText";
 import Ic from "./Ic";
 import SiteLogo from "./SiteLogo";
-import { DeskAccount, DeskNav, DeskSearch, SheetBtn, Sheets, Tabs, type GenreLink, type MenuLink } from "./AppClient";
+import { SheetBtn, Sheets, Tabs, type GenreLink, type MenuLink } from "./AppClient";
 
 const BASE_MENU: MenuLink[] = [
   { label: "Publish your novel", href: "/publish-your-novel/", icon: "pen", note: "Send us your story" },
@@ -35,22 +35,19 @@ export default async function AppShell({ children }: { children: ReactNode }) {
   const year = new Date().getFullYear();
   return (
     <>
-      {/* phones: search · logo · saved. Desktop: menu · logo · search, saved, account */}
+      {/* search · logo · saved, on every screen size */}
       <header className="xa-bar">
         <div className="xa-in">
           <div className="xa-side">
-            <SheetBtn sheet="search" className="xa-ib xa-m" label="Search">
+            <SheetBtn sheet="search" className="xa-ib" label="Search">
               <Ic n="search" />
             </SheetBtn>
-            <DeskNav genres={genres} />
           </div>
           <Logo name={name} logo={s.site_logo} />
           <div className="xa-side xa-end">
-            <DeskSearch />
             <Link href="/saved/" className="xa-ib" aria-label="Saved novels" title="Saved novels">
               <Ic n="saved" />
             </Link>
-            <DeskAccount />
           </div>
         </div>
       </header>
@@ -75,6 +72,9 @@ export default async function AppShell({ children }: { children: ReactNode }) {
             ))}
             <Link href="/saved/" prefetch={false}>
               Saved novels
+            </Link>
+            <Link href="/account/" prefetch={false}>
+              My account
             </Link>
           </nav>
         </div>
