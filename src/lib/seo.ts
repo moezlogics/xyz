@@ -106,7 +106,7 @@ export function websiteSchema(s: Settings, base: string) {
 
 export function orgSchema(s: Settings, base: string) {
   const sameAs = [s.whatsapp_channel_url, s.facebook_url, s.instagram_url, s.tiktok_url, s.youtube_url, s.twitter_url, s.pinterest_url, s.telegram_url].filter(Boolean);
-  const logo = ogImage(s.site_logo, base);
+  const logo = ogImage(s.site_logo || "/brand/icon-512.png", base);
   return {
     "@context": "https://schema.org",
     "@type": "Organization",

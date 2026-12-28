@@ -26,8 +26,10 @@ const MAX_FILE_BYTES = 250 * 1024 * 1024;
 export const PDF_CACHE_CAP = MAX_FILE_BYTES;
 const MAX_CACHE_BYTES = Math.max(256, parseInt(process.env.PDF_CACHE_MAX_MB || "1500", 10) || 1500) * 1024 * 1024;
 const CACHE_TTL_MS = 30 * 24 * 3600 * 1000;
-const MAX_CONCURRENT_WARMS = 3;
+const MAX_CONCURRENT_WARMS = 6;
 const CHUNK_SIZE = 256 * 1024;
+/** After Google refuses a file to our server, readers go straight to Google's own link for a while. */
+const FAIL_PAUSE_MS = 3 * 60_000;
 
 export interface PdfJob {
   id: string;
@@ -48,12 +50,22 @@ type G = typeof globalThis & {
   _knPdfJobs?: Map<string, PdfJob>;
   _knPdfNames?: Map<string, { name: string; at: number }>;
   _knLastPrune?: number;
+  _knPdfFailed?: Map<string, number>;
 };
 const g = globalThis as G;
 const resolved = (g._knResolve ??= new Map());
 const sizes = (g._knSizes ??= new Map());
 const jobs = (g._knPdfJobs ??= new Map());
 const names = (g._knPdfNames ??= new Map());
+const failed = (g._knPdfFailed ??= new Map());
+
+function failedRecently(id: string): boolean {
+  const at = failed.get(id);
+  if (!at) return false;
+  if (Date.now() - at < FAIL_PAUSE_MS) return true;
+  failed.delete(id);
+  return false;
+}
 
 export function cleanDriveId(id: string): string {
   return String(id || "").replace(/[^a-zA-Z0-9_-]/g, "");
@@ -287,6 +299,7 @@ export function startPdfJob(raw: string, isWarm = false): PdfJob | null {
     if (!isWarm) existing.isWarm = false;
     return existing;
   }
+  if (failedRecently(id)) return null;
 
   if (isWarm) {
     let activeWarms = 0;
@@ -376,6 +389,7 @@ export function startPdfJob(raw: string, isWarm = false): PdfJob | null {
       }
       job.cachedPath = finalPath;
       sizes.set(id, job.written);
+      failed.delete(id);
       void prunePdfCache();
     } catch (e) {
       upstream?.clear();
@@ -383,6 +397,7 @@ export function startPdfJob(raw: string, isWarm = false): PdfJob | null {
       if (wh) await wh.close().catch(() => { });
       await fsp.rm(partPath, { force: true }).catch(() => { });
       job.error = (e as Error)?.message || "Download failed";
+      failed.set(id, Date.now());
       markReady(false);
     } finally {
       job.done = true;
@@ -404,6 +419,7 @@ export async function pdfPrepare(raw: string, start: boolean): Promise<{ state: 
   const st = await cachedPdfStat(id);
   if (st) return { state: "cached", written: st.size, total: st.size };
   let job: PdfJob | undefined = jobs.get(id);
+  if (!job && failedRecently(id)) return { state: "failed", written: 0, total: 0 };
   if (!job && start) job = startPdfJob(id, false) || undefined;
   if (!job) return { state: "none", written: 0, total: 0 };
   if (job.error) return { state: "failed", written: job.written, total: job.total };
@@ -415,6 +431,7 @@ export async function warmPdf(raw: string): Promise<"cached" | "warming" | "busy
   if (id.length < 10) return "invalid";
   if (await cachedPdfStat(id)) return "cached";
   if (jobs.has(id)) return "warming";
+  if (failedRecently(id)) return "busy";
   const job = startPdfJob(id, true);
   return job ? "warming" : "busy";
 }
@@ -495,7 +512,8 @@ export function tailPdfJob(job: PdfJob): ReadableStream<Uint8Array> {
   });
 }
 
+/** Google's own public download link. Never a link our server got from Google: those carry
+ *  short-lived tokens and cookies of our server, and fail for the reader. */
 export function fallbackDriveUrl(raw: string): string {
-  const id = cleanDriveId(raw);
-  return resolved.get(id)?.url || driveDownloadUrl(id);
+  return driveDownloadUrl(cleanDriveId(raw));
 }

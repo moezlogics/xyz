@@ -58,8 +58,19 @@ export default async function HtmlShell({ bodyClass, children }: { bodyClass: st
         <JsonLd data={websiteSchema(s, base)} />
         <JsonLd data={orgSchema(s, base)} />
         {/* favicon on every page (site, account) */}
-        <link rel="icon" href={s.site_favicon ? mediaUrl(s.site_favicon) : "/favicon.ico"} />
-        {s.site_favicon ? <link rel="apple-touch-icon" href={mediaUrl(s.site_favicon)} /> : null}
+        {s.site_favicon ? (
+          <>
+            <link rel="icon" href={mediaUrl(s.site_favicon)} />
+            <link rel="apple-touch-icon" href={mediaUrl(s.site_favicon)} />
+          </>
+        ) : (
+          <>
+            {/* the kitabnagri.xyz heart */}
+            <link rel="icon" href="/favicon.ico" sizes="48x48" />
+            <link rel="icon" href="/brand/icon-192.png" type="image/png" sizes="192x192" />
+            <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+          </>
+        )}
         {s.custom_css ? <style dangerouslySetInnerHTML={{ __html: s.custom_css.replace(/<\/style/gi, "") }} /> : null}
       </head>
       <body className={bodyClass} suppressHydrationWarning>

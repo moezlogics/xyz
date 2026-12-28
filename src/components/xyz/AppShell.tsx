@@ -9,7 +9,7 @@ import { menuHref, thumbUrl } from "@/lib/utils";
 import { shortCat } from "@/lib/xyzText";
 import Ic from "./Ic";
 import SiteLogo from "./SiteLogo";
-import { RailGenre, RailNav, SheetBtn, Sheets, Tabs, type GenreLink, type MenuLink } from "./AppClient";
+import { DeskAccount, DeskNav, DeskSearch, SheetBtn, Sheets, Tabs, type GenreLink, type MenuLink } from "./AppClient";
 
 const BASE_MENU: MenuLink[] = [
   { label: "Publish your novel", href: "/publish-your-novel/", icon: "pen", note: "Send us your story" },
@@ -21,7 +21,7 @@ function Logo({ name, logo }: { name: string; logo: string }) {
   return <SiteLogo name={name} logo={logo} />;
 }
 
-/** The app frame around every public page: app bar, side rail, bottom tabs, sheets, footer. */
+/** The app frame around every public page: top bar, bottom tabs (phones), sheets, footer. */
 export default async function AppShell({ children }: { children: ReactNode }) {
   const [s, cats, foot] = await Promise.all([getSettings(), getCarouselCategories(), getFooterMenu()]);
   const genres: GenreLink[] = cats.map((c) => ({ name: c.name, short: shortCat(c.name), href: categoryPath(c), img: c.image ? thumbUrl(c.image, 200) : "" }));
@@ -35,44 +35,25 @@ export default async function AppShell({ children }: { children: ReactNode }) {
   const year = new Date().getFullYear();
   return (
     <>
+      {/* phones: search · logo · saved. Desktop: menu · logo · search, saved, account */}
       <header className="xa-bar">
-        <div className="xa-side">
-          <SheetBtn sheet="search" className="xa-ib" label="Search">
-            <Ic n="search" />
-          </SheetBtn>
-        </div>
-        <Logo name={name} logo={s.site_logo} />
-        <div className="xa-side xa-end">
-          <Link href="/saved/" className="xa-ib" aria-label="Saved novels">
-            <Ic n="saved" />
-          </Link>
-        </div>
-      </header>
-
-      <aside className="xa-rail" aria-label="Library">
-        <Logo name={name} logo={s.site_logo} />
-        <RailNav />
-        <p className="xa-rh">Genres</p>
-        <nav aria-label="Genres">
-          {genres.map((g) => (
-            <RailGenre key={g.href} href={g.href}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {g.img ? <img src={g.img} alt="" width={30} height={30} loading="lazy" decoding="async" /> : null}
-              <span>{g.short}</span>
-            </RailGenre>
-          ))}
-        </nav>
-        <div className="xa-rfoot">
-          {menu.map((l) => (
-            <Link key={l.href} href={l.href} prefetch={false}>
-              {l.label}
+        <div className="xa-in">
+          <div className="xa-side">
+            <SheetBtn sheet="search" className="xa-ib xa-m" label="Search">
+              <Ic n="search" />
+            </SheetBtn>
+            <DeskNav genres={genres} />
+          </div>
+          <Logo name={name} logo={s.site_logo} />
+          <div className="xa-side xa-end">
+            <DeskSearch />
+            <Link href="/saved/" className="xa-ib" aria-label="Saved novels" title="Saved novels">
+              <Ic n="saved" />
             </Link>
-          ))}
-          <div>
-            © {year} {name}
+            <DeskAccount />
           </div>
         </div>
-      </aside>
+      </header>
 
       <main id="app-container" className="xa-main">
         {children}

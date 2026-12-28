@@ -1,17 +1,13 @@
 "use client";
-import { localPdfUrl } from "./pdfConst";
+import { driveDownloadUrl, localPdfUrl } from "./pdfConst";
 import { slugify } from "./utils";
 
 /**
  * Downloads a novel PDF through our same-origin `/api/pdf/<id>/<slug>.pdf` cache/stream endpoint
  * using the browser's native downloader (zero JS RAM, pause/resume support, and CDN + server caching
- * so readers don't wait 10–30s on Google Drive).
+ * so readers don't wait 10–30s on Google Drive). When Google will not give the file to our
+ * server, the reader's own phone downloads it from Google instead.
  */
-
-export interface DlProgress {
-  loaded: number;
-  total: number;
-}
 
 const warmState = new Map<string, Promise<"cached" | "warming" | "busy">>();
 
@@ -54,12 +50,13 @@ function clickDownload(href: string, filename: string) {
 }
 
 /**
- * Download a novel. Google needs 20–40 s before it sends the first byte of a big PDF, and the
- * browser shows nothing during that time. So we first ask our server to fetch it and report
- * back every second (`onWait(seconds)`); as soon as bytes are coming (or it is already saved)
- * the browser download starts, and fills up straight away.
+ * Download a novel. Our server first asks Google for the file (the browser would show nothing
+ * while Google prepares a big PDF); as soon as bytes are coming, or it is already saved on our
+ * server, the browser download starts and fills up straight away. If Google refuses our server
+ * or takes too long, the browser goes to Google's own download link instead, so a download
+ * never breaks half-way.
  */
-export async function downloadDrive(opts: { driveId: string; apiKey?: string; filename?: string; size?: number; onProgress?: (p: DlProgress) => void; onWait?: (secs: number) => void }): Promise<"browser"> {
+export async function downloadDrive(opts: { driveId: string; apiKey?: string; filename?: string; size?: number }): Promise<"browser"> {
   const filename = opts.filename || "Novel.pdf";
   const href = pdfDownloadPath(opts.driveId, filename);
   const api = `/api/pdf/${encodeURIComponent(opts.driveId)}/`;
@@ -68,17 +65,18 @@ export async function downloadDrive(opts: { driveId: string; apiKey?: string; fi
     fetch(`${api}?${q}=1`, { method, cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<St>) : ({} as St)))
       .catch(() => ({}) as St);
+  const fromGoogle = () => {
+    window.location.href = driveDownloadUrl(opts.driveId);
+    return "browser" as const;
+  };
   let st = await ask("prepare", "POST");
-  if (st.state === "direct" && st.url) {
-    window.location.href = st.url; // too big for our server: Google's own download
-    return "browser";
-  }
+  if (st.state === "direct") return fromGoogle(); // too big for our server
   const t0 = Date.now();
-  while (st.state === "waiting" && Date.now() - t0 < 75000) {
-    opts.onWait?.(Math.round((Date.now() - t0) / 1000));
+  while (st.state === "waiting" && Date.now() - t0 < 45000) {
     await new Promise((ok) => setTimeout(ok, 1000));
     st = await ask("status");
   }
+  if (st.state === "failed" || st.state === "waiting") return fromGoogle();
   clickDownload(href, filename);
   return "browser";
 }

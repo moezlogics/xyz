@@ -24,6 +24,11 @@ function pdfHeaders(filename: string, cacheStatus: "HIT" | "STREAM" | "MISS"): R
   };
 }
 
+/** Send the reader to Google's own download link. Never cached: next time our copy may be ready. */
+function toGoogle(id: string): Response {
+  return new Response(null, { status: 302, headers: { Location: fallbackDriveUrl(id), "Cache-Control": "no-store", "Cloudflare-CDN-Cache-Control": "no-store" } });
+}
+
 function parseRange(range: string | null, total: number): { start: number; end: number } | "invalid" | null {
   if (!range) return null;
   if (!/^bytes=\d*-\d*$/.test(range)) return "invalid";
@@ -93,27 +98,28 @@ async function handleGetOrHead(req: Request, ctx: Ctx, isHead: boolean) {
 
   if (isHead) {
     const size = await pdfSize(id);
-    if (!size) return Response.redirect(fallbackDriveUrl(id), 302);
-    return new Response(null, { headers: { ...pdfHeaders(filename, "MISS"), "Content-Length": String(size) } });
+    if (!size) return toGoogle(id);
+    return new Response(null, { headers: { ...pdfHeaders(filename, "MISS"), "Content-Length": String(size), "Cache-Control": "no-store" } });
   }
 
   // Novels too big for our cache go straight to Google's own download link
   const saved = await (await col.posts()).findOne({ $or: [{ read_online_url: { $regex: id } }, { download_url: { $regex: id } }] }, { projection: { pdf_size: 1 } });
-  if ((saved?.pdf_size || 0) > PDF_CACHE_CAP) return Response.redirect(fallbackDriveUrl(id), 302);
+  if ((saved?.pdf_size || 0) > PDF_CACHE_CAP) return toGoogle(id);
 
   const job = startPdfJob(id, false);
-  if (!job) return Response.redirect(fallbackDriveUrl(id), 302);
+  if (!job) return toGoogle(id);
 
-  // Google needs 20–30 s before it sends the first byte of a big PDF. Waiting silently made
-  // readers think the button was broken, so we answer within 3 s: the browser shows the download
-  // straight away and fills it as the bytes arrive.
-  const quick = await Promise.race([job.ready, new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+  // Google usually sends the first byte within 2–10 s. Waiting up to 12 s lets us know whether
+  // Google gives the file to our server at all: if not, the reader is sent to Google's own link
+  // instead of getting a download that breaks half-way.
+  const quick = await Promise.race([job.ready, new Promise<null>((r) => setTimeout(() => r(null), 12000))]);
   const doneStat = await cachedPdfStat(id);
   if (doneStat) return serveCached(req, doneStat, filename, false);
-  if (quick === false) return Response.redirect(fallbackDriveUrl(id), 302);
+  if (quick === false) return toGoogle(id);
 
-  // still arriving from Google: send the whole file (no byte ranges until it is saved)
-  const headers: Record<string, string> = { ...pdfHeaders(filename, "STREAM"), "Accept-Ranges": "none" };
+  // still arriving from Google: send the whole file (no byte ranges until it is saved).
+  // Not kept by Cloudflare: if Google stops half-way, a broken copy must not be cached.
+  const headers: Record<string, string> = { ...pdfHeaders(filename, "STREAM"), "Accept-Ranges": "none", "Cache-Control": "no-store", "Cloudflare-CDN-Cache-Control": "no-store" };
   if (quick === true && job.total > 0) headers["Content-Length"] = String(job.total);
   return new Response(quick === true ? tailPdfJob(job) : afterReady(job, id), { headers });
 }

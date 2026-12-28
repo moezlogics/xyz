@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Ic from "./Ic";
 import { useMe } from "../useMe";
 
@@ -74,43 +74,6 @@ export function Tabs() {
       {tab("saved", "Saved", "saved", path.startsWith("/saved") && !sheet, "/saved/")}
       {tab("menu", "Menu", "menu", sheet === "menu", undefined, "menu")}
     </nav>
-  );
-}
-
-/** Desktop side rail: main links (genres are rendered by the server underneath). */
-export function RailNav() {
-  const path = usePathname() || "/";
-  const me = useMe();
-  return (
-    <nav className="xa-rnav" aria-label="Main">
-      <Link href="/" className={`xa-ri${path === "/" ? " on" : ""}`} aria-current={path === "/" ? "page" : undefined}>
-        <Ic n="home" />
-        Home
-      </Link>
-      <button type="button" className={`xa-ri${path.startsWith("/search") ? " on" : ""}`} aria-haspopup="dialog" onClick={() => openSheet("search")}>
-        <Ic n="search" />
-        Search
-      </button>
-      <Link href="/saved/" className={`xa-ri${path.startsWith("/saved") ? " on" : ""}`}>
-        <Ic n="saved" />
-        Saved novels
-      </Link>
-      <Link href={me?.member ? "/account/" : "/login/"} className={`xa-ri${path.startsWith("/account") || path.startsWith("/login") ? " on" : ""}`} prefetch={false}>
-        <Ic n="user" />
-        {me?.member ? "My account" : "Sign in"}
-      </Link>
-    </nav>
-  );
-}
-
-/** Highlights the genre of the current page in the rail. */
-export function RailGenre({ href, children }: { href: string; children: React.ReactNode }) {
-  const path = usePathname() || "/";
-  const on = path === href || path.startsWith(`${href}page/`);
-  return (
-    <Link href={href} prefetch={false} className={`xa-rg${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
-      {children}
-    </Link>
   );
 }
 
@@ -256,9 +219,8 @@ interface WriterHit {
   count: number;
 }
 
-function SearchSheet({ onClose }: { onClose: () => void }) {
-  const router = useRouter();
-  const [q, setQ] = useState("");
+/** Live results for a search box (novels and writers), fetched 250 ms after typing stops. */
+function useSearch(q: string) {
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [writers, setWriters] = useState<WriterHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -287,7 +249,60 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
       ctrl.abort();
     };
   }, [q]);
-  const all = `/search/?search=${encodeURIComponent(q.trim())}`;
+  return { hits, writers, loading };
+}
+
+const searchPage = (q: string) => `/search/?search=${encodeURIComponent(q.trim())}`;
+
+function SearchResults({ q, hits, writers, loading, max = 20 }: { q: string; hits: Hit[] | null; writers: WriterHit[]; loading: boolean; max?: number }) {
+  if (q.trim().length < 2) return <p className="xq-empty">Type at least two letters of a novel or writer name.</p>;
+  if (loading && !hits) return <p className="xq-empty">Searching…</p>;
+  if (hits && !hits.length && !writers.length) return <p className="xq-empty">Nothing found for “{q.trim()}”. Check the spelling, or try the writer’s name.</p>;
+  return (
+    <>
+      {writers.length ? (
+        <>
+          <h3 className="xq-h">Writers</h3>
+          {writers.slice(0, 4).map((w) => (
+            <Link key={w.link} href={w.link} className="xq-hit" prefetch={false}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={w.img} alt="" width={52} height={52} style={{ borderRadius: "50%" }} />
+              <span>
+                <b>{w.name}</b>
+                <span>
+                  {w.count} {w.count === 1 ? "novel" : "novels"}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </>
+      ) : null}
+      {hits?.length ? (
+        <>
+          <h3 className="xq-h">Novels</h3>
+          {hits.slice(0, max).map((h) => (
+            <Link key={h.link} href={h.link} className="xq-hit" prefetch={false}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={h.img} alt="" width={52} height={52} loading="lazy" />
+              <span>
+                <b>{h.title}</b>
+                <span>{h.writer_name}</span>
+              </span>
+            </Link>
+          ))}
+          <Link href={searchPage(q)} className="xq-all" prefetch={false}>
+            See all results
+          </Link>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function SearchSheet({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const found = useSearch(q);
   return (
     <>
       <div className="xq">
@@ -298,59 +313,147 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
           role="search"
           onSubmit={(e) => {
             e.preventDefault();
-            if (q.trim()) router.push(all);
+            if (q.trim()) router.push(searchPage(q));
           }}
         >
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Novel or writer name" aria-label="Search novels and writers" enterKeyHint="search" autoComplete="off" />
         </form>
       </div>
       <div className="xa-sb" aria-live="polite">
-        {q.trim().length < 2 ? (
-          <p className="xq-empty">Type at least two letters of a novel or writer name.</p>
-        ) : loading && !hits ? (
-          <p className="xq-empty">Searching…</p>
-        ) : hits && !hits.length && !writers.length ? (
-          <p className="xq-empty">Nothing found for “{q.trim()}”. Check the spelling, or try the writer’s name.</p>
-        ) : (
-          <>
-            {writers.length ? (
-              <>
-                <h3 className="xq-h">Writers</h3>
-                {writers.slice(0, 4).map((w) => (
-                  <Link key={w.link} href={w.link} className="xq-hit" prefetch={false}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={w.img} alt="" width={52} height={52} style={{ borderRadius: "50%" }} />
-                    <span>
-                      <b>{w.name}</b>
-                      <span>
-                        {w.count} {w.count === 1 ? "novel" : "novels"}
-                      </span>
-                    </span>
-                  </Link>
-                ))}
-              </>
-            ) : null}
-            {hits?.length ? (
-              <>
-                <h3 className="xq-h">Novels</h3>
-                {hits.map((h) => (
-                  <Link key={h.link} href={h.link} className="xq-hit" prefetch={false}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={h.img} alt="" width={52} height={52} loading="lazy" />
-                    <span>
-                      <b>{h.title}</b>
-                      <span>{h.writer_name}</span>
-                    </span>
-                  </Link>
-                ))}
-                <Link href={all} className="xq-all" prefetch={false}>
-                  See all results
-                </Link>
-              </>
-            ) : null}
-          </>
-        )}
+        <SearchResults q={q} {...found} />
       </div>
     </>
+  );
+}
+
+// ── desktop header (1024px and up) ─────────────────────────────────────
+
+/** Closes a desktop menu on Escape, on a click outside it, and when the page changes. */
+function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>) {
+  const path = usePathname();
+  useEffect(() => {
+    close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const down = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) close();
+    };
+    window.addEventListener("keydown", key);
+    document.addEventListener("mousedown", down);
+    return () => {
+      window.removeEventListener("keydown", key);
+      document.removeEventListener("mousedown", down);
+    };
+  }, [open, close, box]);
+}
+
+/** Left side of the desktop header: Home, Genres (opens a panel of every genre), Publish. */
+export function DeskNav({ genres }: { genres: GenreLink[] }) {
+  const path = usePathname() || "/";
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, box);
+  const inGenre = genres.some((g) => path === g.href || path.startsWith(`${g.href}page/`));
+  return (
+    <nav className="xd-nav" aria-label="Main" ref={box}>
+      <Link href="/" className={`xd-link${path === "/" ? " on" : ""}`} aria-current={path === "/" ? "page" : undefined}>
+        Home
+      </Link>
+      <button type="button" className={`xd-link${inGenre || open ? " on" : ""}`} aria-expanded={open} aria-controls="xd-genres" onClick={() => setOpen((o) => !o)}>
+        Genres
+        <Ic n="chevron" size={15} />
+      </button>
+      <Link href="/publish-your-novel/" className={`xd-link${path.startsWith("/publish-your-novel") ? " on" : ""}`} prefetch={false}>
+        Publish your novel
+      </Link>
+      <div id="xd-genres" className="xd-panel" hidden={!open}>
+        <div className="xd-ph">
+          <h2 className="xs">Genres</h2>
+        </div>
+        <ul className="xd-grid">
+          {genres.map((g) => {
+            const on = path === g.href || path.startsWith(`${g.href}page/`);
+            return (
+              <li key={g.href}>
+                <Link href={g.href} className={`xd-g${on ? " on" : ""}`} aria-current={on ? "page" : undefined} prefetch={false}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {g.img ? <img src={g.img} alt="" width={40} height={40} loading="lazy" decoding="async" /> : <i><Ic n="book" /></i>}
+                  <span>{g.short}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </nav>
+  );
+}
+
+/** The search box in the desktop header; results drop down under it as you type. */
+export function DeskSearch() {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, box);
+  const found = useSearch(q);
+  return (
+    <form
+      ref={box}
+      role="search"
+      className="xd-search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (q.trim()) {
+          setOpen(false);
+          router.push(searchPage(q));
+        }
+      }}
+    >
+      <Ic n="search" size={18} />
+      <input
+        type="search"
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => q.trim().length >= 2 && setOpen(true)}
+        placeholder="Search novels"
+        aria-label="Search novels and writers"
+        autoComplete="off"
+      />
+      {open && q.trim().length >= 2 ? (
+        <div
+          className="xd-drop"
+          aria-live="polite"
+          onClick={(e) => {
+            // a result was picked: empty the box for the next search
+            if ((e.target as HTMLElement).closest("a")) {
+              setQ("");
+              setOpen(false);
+            }
+          }}
+        >
+          <SearchResults q={q} {...found} max={6} />
+        </div>
+      ) : null}
+    </form>
+  );
+}
+
+/** Sign in / My account, at the right end of the desktop header. */
+export function DeskAccount() {
+  const me = useMe();
+  return (
+    <Link href={me?.member ? "/account/" : "/login/"} className="xd-acct" prefetch={false}>
+      <Ic n="user" size={18} />
+      {me?.member ? "My account" : "Sign in"}
+    </Link>
   );
 }

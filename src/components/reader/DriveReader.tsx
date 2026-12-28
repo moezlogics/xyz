@@ -24,7 +24,7 @@ interface Props {
   title: string;
   cover: string;
   totalPages: number;
-  /** PDF size in bytes (0 = not known): big novels get a loading note and a Download bar */
+  /** PDF size in bytes (0 = not known) */
   size?: number;
   visible: boolean;
   onClose: () => void;
@@ -37,7 +37,7 @@ const THEMES: { k: ReaderPrefs["theme"]; label: string; cls: string; sw: string 
   { k: "dark", label: "Night", cls: "night", sw: "#111827" },
 ];
 
-export default function DriveReader({ pid, items, requested, title, cover, totalPages, size = 0, visible, onClose, onDownload }: Props) {
+export default function DriveReader({ pid, items, requested, title, totalPages, visible, onClose, onDownload }: Props) {
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => getPrefs());
   const [nonce, setNonce] = useState(0);
   const [focus, setFocus] = useState(false);
@@ -49,16 +49,11 @@ export default function DriveReader({ pid, items, requested, title, cover, total
   const [notePage, setNotePage] = useState("");
   const [noteState, setNoteState] = useState<"" | "saving" | "saved" | "offline">("");
   const [toast, setToast] = useState("");
-  // Google's viewer shows a blank page while it prepares the file (big novels: up to ~30 s)
+  // a small "Loading…" pill until Google's viewer has loaded
   const [loadedNonce, setLoadedNonce] = useState(-1);
   const [slow, setSlow] = useState(false);
-  const [bigBar, setBigBar] = useState(true);
-  const [helpChip, setHelpChip] = useState(false);
-  const [help, setHelp] = useState(false);
-  const big = size > 25 * 1048576 || totalPages > 900;
-  const mb = size ? Math.round(size / 1048576) : 0;
   const panelOpen = useRef(false);
-  panelOpen.current = sheet || notes || help;
+  panelOpen.current = sheet || notes;
   const noteTimer = useRef(0);
   const dirty = useRef(false);
   const driveId = (items[part] || items[0]).driveId;
@@ -81,32 +76,23 @@ export default function DriveReader({ pid, items, requested, title, cover, total
       if (!alive) return;
       setNoteText(n.text);
       setNotePage(n.page ? String(n.page) : "");
-      if (n.page) setToast(`Last time you were on page ${n.page}. Tap the page number at the bottom to jump there.`);
+      if (n.page) setToast(`Last time: page ${n.page}`);
     });
     return () => {
       alive = false;
     };
   }, [visible, pid]);
-  // a few seconds after opening, offer help in case Google shows a cookies / sign-in page instead of the novel
-  useEffect(() => {
-    if (!visible) {
-      setHelpChip(false);
-      return;
-    }
-    const t = setTimeout(() => setHelpChip(true), 7000);
-    return () => clearTimeout(t);
-  }, [visible, nonce]);
 
   useEffect(() => {
     if (!visible) return;
     setSlow(false);
-    const t = setTimeout(() => setSlow(true), 35000);
+    const t = setTimeout(() => setSlow(true), 20000);
     return () => clearTimeout(t);
   }, [visible, nonce]);
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 6500);
+    const t = setTimeout(() => setToast(""), 3000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -153,7 +139,6 @@ export default function DriveReader({ pid, items, requested, title, cover, total
       if (panelOpen.current) {
         setSheet(false);
         setNotes(false);
-        setHelp(false);
         return;
       }
       if (location.hash === "#read") history.back();
@@ -237,7 +222,7 @@ export default function DriveReader({ pid, items, requested, title, cover, total
           sandbox="allow-scripts allow-same-origin allow-downloads allow-storage-access-by-user-activation"
           onLoad={() => {
             const n = nonce;
-            setTimeout(() => setLoadedNonce(n), big ? 6000 : 2500);
+            setTimeout(() => setLoadedNonce(n), 800);
           }}
         />
         {/* covers Google's "open in new window" button, so readers stay on our site */}
@@ -246,72 +231,13 @@ export default function DriveReader({ pid, items, requested, title, cover, total
         {visible && loadedNonce !== nonce && !slow ? (
           <div className="dr-loading" role="status" aria-live="polite">
             <span className="dr-spin" aria-hidden="true" />
-            {big ? `Loading big novel${mb ? ` (${mb} MB)` : ""}… up to 30s` : "Loading pages…"}
+            Loading…
           </div>
-        ) : null}
-        {visible && big && bigBar && onDownload ? (
-          <div className="dr-bigbar">
-            <span>
-              Big novel{mb ? ` (${mb} MB)` : ""}. If Google says it can&apos;t show it, download it instead.
-            </span>
-            <button
-              className="dr-bigbar-dl"
-              onClick={() => {
-                onDownload(driveId);
-                setToast("Preparing your download… it starts by itself (big novels: up to 30 seconds).");
-              }}
-            >
-              <i className="fa-solid fa-download"></i> Download
-            </button>
-            <button className="dr-bigbar-x" onClick={() => setBigBar(false)} aria-label="Hide this note">
-              <i className="fa-solid fa-xmark"></i>
-            </button>
-          </div>
-        ) : null}
-        {visible && helpChip && !(big && bigBar) ? (
-          <button className="dr-helpchip" onClick={() => setHelp(true)}>
-            <i className="fa-solid fa-circle-info"></i> Not opening?
-          </button>
         ) : null}
         <button className="dr-pill" onClick={() => setFocus(false)} aria-label="Show controls" title="Show controls">
           <i className="fa-solid fa-eye"></i>
         </button>
       </div>
-
-      {help ? (
-        <>
-          <div className="dr-sheet-bg" onClick={() => setHelp(false)} />
-          <div className="dr-sheet" role="dialog" aria-label="Novel not opening">
-            <div className="dr-notes-head">
-              <h3>Novel not opening?</h3>
-              <button className="dr-btn" onClick={() => setHelp(false)} aria-label="Close">
-                <i className="fa-solid fa-xmark"></i>
-              </button>
-            </div>
-            <p className="dr-note">
-              If Google asks for cookies, tap <b>Allow cookies</b> on that page. If it still says it can&apos;t open (private/incognito mode or strict privacy settings), use one of these:
-            </p>
-            <div className="dr-help-actions">
-              <a className="dr-help-btn" href={`https://drive.google.com/file/d/${encodeURIComponent(driveId)}/view`} target="_blank" rel="noopener noreferrer" onClick={() => setHelp(false)}>
-                <i className="fa-solid fa-arrow-up-right-from-square"></i> Open in Google Drive
-              </a>
-              {onDownload ? (
-                <button
-                  className="dr-help-btn alt"
-                  onClick={() => {
-                    onDownload(driveId);
-                    setHelp(false);
-                    setToast("Preparing your download… it starts by itself in a few seconds.");
-                  }}
-                >
-                  <i className="fa-solid fa-download"></i> Download PDF
-                </button>
-              ) : null}
-            </div>
-            <p className="dr-note">After opening it once in Google Drive, the reader here usually works again for every novel.</p>
-          </div>
-        </>
-      ) : null}
 
       {notes ? (
         <>
@@ -367,20 +293,17 @@ export default function DriveReader({ pid, items, requested, title, cover, total
                   onClick={() => {
                     onDownload(driveId);
                     setSheet(false);
-                    setToast("Preparing your download… it starts by itself in a few seconds.");
                   }}
                 >
                   <i className="fa-solid fa-download"></i>
                   {multi ? `Download ${items[part]?.label}` : "Download PDF"}
                 </button>
               ) : null}
+              {/* for browsers that block Google's viewer here (strict privacy / incognito) */}
+              <a className="dr-chip" href={`https://drive.google.com/file/d/${encodeURIComponent(driveId)}/view`} target="_blank" rel="noopener noreferrer" onClick={() => setSheet(false)}>
+                <i className="fa-solid fa-arrow-up-right-from-square"></i> Open in Google Drive
+              </a>
             </div>
-            <h4>Tips</h4>
-            <ul className="dr-tips">
-              <li>Jump to a page: tap the page number at the bottom of the novel and type the page.</li>
-              <li>Zoom: pinch with two fingers, or use + / − at the bottom.</li>
-              <li>Tap the eye button to hide this bar while reading.</li>
-            </ul>
           </div>
         </>
       ) : null}

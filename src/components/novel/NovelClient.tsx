@@ -116,8 +116,7 @@ export function EpisodeList({ pid, title, cover, episodes, dl, downloads = true,
 }
 
 export function DownloadButton({ pid, driveId, title, dl, label = "Download Free" }: { pid: number; driveId: string; title: string; dl?: DlInfo; label?: string }) {
-  const [state, setState] = useState<"" | "starting" | "started" | "error">("");
-  const [waited, setWaited] = useState(0);
+  const [state, setState] = useState<"" | "starting" | "started">("");
   const mb = dl?.size ? dl.size / 1048576 : 0;
 
   const warm = () => void warmPdfCache(driveId);
@@ -144,7 +143,7 @@ export function DownloadButton({ pid, driveId, title, dl, label = "Download Free
 
   useEffect(() => {
     if (state === "started") {
-      const t = setTimeout(() => setState(""), 15000);
+      const t = setTimeout(() => setState(""), 5000);
       return () => clearTimeout(t);
     }
   }, [state]);
@@ -152,42 +151,29 @@ export function DownloadButton({ pid, driveId, title, dl, label = "Download Free
   const start = async () => {
     if (state === "starting") return;
     setState("starting");
-    setWaited(0);
     fetch("/api/track/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: pid, ev: "download" }), keepalive: true }).catch(() => {});
     try {
-      await downloadDrive({ driveId, apiKey: dl?.apiKey, size: dl?.size, filename: pdfFilename(title, dl?.site || ""), onWait: setWaited });
+      await downloadDrive({ driveId, apiKey: dl?.apiKey, size: dl?.size, filename: pdfFilename(title, dl?.site || "") });
+    } finally {
       setState("started");
-    } catch {
-      setState("error");
     }
   };
 
-  const text = state === "starting" ? (waited >= 2 ? `Preparing file from Google… ${waited}s` : "Starting download…") : state === "started" ? "Download started ✓" : state === "error" ? "Tap to try again" : mb ? `${label} (${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB)` : label;
+  const text = state === "starting" ? "Preparing download…" : state === "started" ? "Download started ✓" : mb ? `${label} (${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB)` : label;
 
   return (
-    <>
-      <button
-        type="button"
-        className={`sp-btn sp-btn-dl${state === "starting" ? " is-downloading" : ""}`}
-        onPointerEnter={warm}
-        onTouchStart={warm}
-        onFocus={warm}
-        onClick={start}
-        disabled={state === "starting"}
-        aria-live="polite"
-      >
-        <Ico name="download" /> <span className="dl-text">{text}</span>
-      </button>
-      {state === "starting" && waited >= 2 ? (
-        <p className="sp-dl-note" role="status">
-          Google takes up to 30 seconds to send big novels. Please wait, the download starts by itself.
-        </p>
-      ) : state === "started" ? (
-        <p className="sp-dl-note" role="status">
-          Your download has started. Check your phone&apos;s downloads (or the browser&apos;s download bar).
-        </p>
-      ) : null}
-    </>
+    <button
+      type="button"
+      className={`sp-btn sp-btn-dl${state === "starting" ? " is-downloading" : ""}`}
+      onPointerEnter={warm}
+      onTouchStart={warm}
+      onFocus={warm}
+      onClick={start}
+      disabled={state === "starting"}
+      aria-live="polite"
+    >
+      <Ico name="download" /> <span className="dl-text">{text}</span>
+    </button>
   );
 }
 
