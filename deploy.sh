@@ -30,6 +30,13 @@ if [ "$(id -u)" = "0" ]; then
     echo "✗ Node.js not found for $OWNER. In CloudPanel open this site → Settings and pick Node.js 22 (or 20)."; exit 1
   fi
 
+  # files made by root earlier (unzip or npm run as root) would block the site user: give them back
+  OWNER_GROUP=$(id -gn "$OWNER")
+  chown -R "$OWNER:$OWNER_GROUP" "$DIR"
+  for d in "$OWNER_HOME/.npm" "$OWNER_HOME/.pm2"; do
+    if [ -e "$d" ]; then find "$d" -user root -exec chown -h "$OWNER:$OWNER_GROUP" {} + 2>/dev/null || true; fi
+  done
+
   echo; echo "Continuing as the site user \"$OWNER\" …"
   exec su -s /bin/bash "$OWNER" -c "export HOME='$OWNER_HOME' PATH='$NODE_BIN':/usr/local/bin:/usr/bin:/bin; cd '$DIR' && bash deploy.sh"
 fi
