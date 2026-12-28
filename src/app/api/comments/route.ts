@@ -74,7 +74,7 @@ export async function POST(req: Request) {
   const hash = messageHash(message);
 
   // everything the decision needs, in parallel (one round trip)
-  const [post, admin, member, settings, recent, sameTextElsewhere, target] = await Promise.all([
+  const [post, adminLogin, member, settings, recent, sameTextElsewhere, target] = await Promise.all([
     col.posts().then((c) => c.findOne({ _id: postId, status: "active" }, { projection: { _id: 1, writer_id: 1, title: 1 } })),
     getAdmin(),
     getMember(),
@@ -85,13 +85,16 @@ export async function POST(req: Request) {
   ]);
 
   if (!post) return fail("Novel not found.", 404);
-  if (settings.comments_enabled === false && !admin) return fail("Comments are closed.", 403);
+  if (settings.comments_enabled === false && !adminLogin) return fail("Comments are closed.", 403);
   if (targetId && (!target || target.status !== "approved")) return fail("The comment you are replying to was removed.");
 
   let name = "";
   let email = "";
   let memberId: number | null = null;
-  // a Writer Studio account (made by an admin): trusted, and labelled "Writer" on its own novels only
+  // a Writer Studio account (made by an admin): trusted, and labelled "Writer" on its own novels only.
+  // On their own novel the writer always answers as the writer, even if an admin login is open in the same browser.
+  const ownNovel = !!member?.writer_id && member.writer_id === post.writer_id;
+  const admin = ownNovel ? null : adminLogin;
   const writerId = !admin && member?.writer_id ? member.writer_id : null;
   const byWriter = !!writerId && writerId === post.writer_id;
   const writer = writerId ? await (await col.writers()).findOne({ _id: writerId }, { projection: { name: 1, profile_pic: 1 } }) : null;

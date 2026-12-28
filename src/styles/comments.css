@@ -320,3 +320,26 @@
     animation-duration: 2s;
   }
 }
+
+/* the novel's writer, signed in: Like / Report (the same as in Writer Studio) */
+.nc .nc-like.on {
+  color: #e11d48;
+}
+.nc .nc-report {
+  color: #64748b;
+}
+.nc .nc-report:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.nc-as-writer {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.nc .sp-comment-actions {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.nc .sp-comment-actions .sp-comment-date {
+  white-space: nowrap;
+}

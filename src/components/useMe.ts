@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 export interface Me {
   member: { id: number; name: string; username: string; email: string; phone: string; bio: string; profile_pic: string } | null;
   admin: { username: string } | null;
+  /** Set for a Writer Studio login: the writer profile it belongs to. */
+  writer?: { id: number; name: string } | null;
 }
 
 let cache: Promise<Me> | null = null;

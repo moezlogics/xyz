@@ -253,7 +253,7 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
 
           {s.comments_enabled !== false ? (
             <section className="nv-sec">
-              <Comments postId={n.id} comments={comments} />
+              <Comments postId={n.id} writerId={n.writer?.id} comments={comments} />
             </section>
           ) : null}
           <AdZone page="novel" at="after:comments" />

@@ -70,6 +70,7 @@ function Composer({
   target,
   loggedIn,
   meName,
+  asWriter = false,
   onPosted,
   onCancel,
 }: {
@@ -77,6 +78,8 @@ function Composer({
   target?: ReplyTarget;
   loggedIn: boolean;
   meName: string;
+  /** the novel's own writer is signed in: it posts with the Writer label */
+  asWriter?: boolean;
   onPosted: (c: CommentView | null, msg: Msg) => void;
   onCancel?: () => void;
 }) {
@@ -208,7 +211,12 @@ function Composer({
             </span>
           ) : loggedIn && meName ? (
             <span className="nc-as">
-              Posting as <b>{meName}</b>
+              {reply ? "Replying" : "Posting"} as <b>{meName}</b>
+              {asWriter ? (
+                <span className="sp-comment-badge-writer nc-as-writer">
+                  <i className="fa-solid fa-feather-pointed" style={{ fontSize: "0.55rem", marginRight: 3 }}></i>Writer
+                </span>
+              ) : null}
             </span>
           ) : null}
         </div>
@@ -218,10 +226,34 @@ function Composer({
   );
 }
 
-export default function Comments({ postId, comments }: { postId: number; comments: CommentView[] }) {
+/** Writer Studio comment actions (like / report), used by the writer on their own novel page. */
+async function studioCall(body: Record<string, unknown>): Promise<{ ok?: boolean; error?: string }> {
+  try {
+    const r = await fetch("/api/studio/comments/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch {
+    return { ok: false, error: "No internet connection. Try again." };
+  }
+}
+
+export default function Comments({ postId, writerId, comments }: { postId: number; writerId?: number; comments: CommentView[] }) {
   const me = useMe();
   const loggedIn = !!(me?.member || me?.admin);
-  const meName = me?.member?.name || me?.admin?.username || "";
+  // the novel's own writer, signed in with their Writer Studio login: replies go out as the writer
+  const author = !!writerId && me?.writer?.id === writerId;
+  const meName = author ? me!.writer!.name : me?.admin?.username || me?.writer?.name || me?.member?.name || "";
+  const [likes, setLikes] = useState<Record<number, boolean>>({});
+  const [reported, setReported] = useState<Set<number>>(new Set());
+  const like = async (id: number, on: boolean) => {
+    setLikes((l) => ({ ...l, [id]: on }));
+    const r = await studioCall({ op: "like", id, on });
+    if (!r.ok) setLikes((l) => ({ ...l, [id]: !on }));
+  };
+  const report = async (id: number) => {
+    if (!confirm("Report this comment to Kitab Nagri? They will check it.")) return;
+    const r = await studioCall({ op: "report", id });
+    if (r.ok) setReported((s) => new Set(s).add(id));
+  };
   const [mine, setMine] = useState<CommentView[]>([]);
   const [replyFor, setReplyFor] = useState<ReplyTarget | null>(null);
   const [threadMsg, setThreadMsg] = useState<{ threadId: number; msg: Msg } | null>(null);
@@ -297,66 +329,79 @@ export default function Comments({ postId, comments }: { postId: number; comment
     setReplyFor((cur) => (cur?.targetId === c.id ? null : { targetId: c.id, threadId, name: c.name }));
   };
 
-  const node = (c: CommentView, threadId: number) => (
-    <div className={`sp-comment-node${fresh === c.id ? " sp-comment-new" : ""}`} id={`comment-${c.id}`} key={c.id}>
-      <Avatar c={c} />
-      <div className="nc-body">
-        <div className="sp-comment-content">
-          <div className="sp-comment-header">
-            <div className="sp-comment-author-wrap">
-              <span className="sp-comment-author-name">{c.name}</span>
-              {c.writer ? (
-                <span className="sp-comment-badge-writer">
-                  <i className="fa-solid fa-feather-pointed" style={{ fontSize: "0.55rem", marginRight: 3 }}></i>Writer
-                </span>
-              ) : null}
-              {c.is_admin ? (
-                <span className="sp-comment-badge-admin">
-                  <i className="fa-solid fa-user-shield" style={{ fontSize: "0.55rem", marginRight: 2.5 }}></i>Admin
-                </span>
-              ) : null}
-              {c.pending ? <span className="sp-comment-pending">Awaiting review</span> : null}
+  const node = (c: CommentView, threadId: number) => {
+    const liked = likes[c.id] ?? !!c.liked;
+    return (
+      <div className={`sp-comment-node${fresh === c.id ? " sp-comment-new" : ""}`} id={`comment-${c.id}`} key={c.id}>
+        <Avatar c={c} />
+        <div className="nc-body">
+          <div className="sp-comment-content">
+            <div className="sp-comment-header">
+              <div className="sp-comment-author-wrap">
+                <span className="sp-comment-author-name">{c.name}</span>
+                {c.writer ? (
+                  <span className="sp-comment-badge-writer">
+                    <i className="fa-solid fa-feather-pointed" style={{ fontSize: "0.55rem", marginRight: 3 }}></i>Writer
+                  </span>
+                ) : null}
+                {c.is_admin ? (
+                  <span className="sp-comment-badge-admin">
+                    <i className="fa-solid fa-user-shield" style={{ fontSize: "0.55rem", marginRight: 2.5 }}></i>Admin
+                  </span>
+                ) : null}
+                {c.pending ? <span className="sp-comment-pending">Awaiting review</span> : null}
+              </div>
             </div>
-          </div>
-          {c.reply_to ? (
-            <div className="sp-reply-to">
-              <i className="fa-solid fa-reply"></i> {c.reply_to}
+            {c.reply_to ? (
+              <div className="sp-reply-to">
+                <i className="fa-solid fa-reply"></i> {c.reply_to}
+              </div>
+            ) : null}
+            <div className="sp-comment-text" style={{ whiteSpace: "pre-line" }}>
+              {c.message}
             </div>
-          ) : null}
-          <div className="sp-comment-text" style={{ whiteSpace: "pre-line" }}>
-            {c.message}
+            {liked ? (
+              <div className="sp-comment-liked">
+                <i className="fa-solid fa-heart"></i> Liked by the writer
+              </div>
+            ) : null}
           </div>
-          {c.liked ? (
-            <div className="sp-comment-liked">
-              <i className="fa-solid fa-heart"></i> Liked by the writer
+          <div className="sp-comment-actions">
+            <span className="sp-comment-date" suppressHydrationWarning>
+              {formatDate(c.created_at)}
+            </span>
+            {!c.pending ? (
+              <button type="button" className="sp-comment-action-btn" onClick={() => openReply(c, threadId)} aria-expanded={replyFor?.targetId === c.id}>
+                {replyFor?.targetId === c.id ? "Cancel" : "Reply"}
+              </button>
+            ) : null}
+            {author && !c.writer && !c.pending ? (
+              <>
+                <button type="button" className={`sp-comment-action-btn nc-like${liked ? " on" : ""}`} aria-pressed={liked} onClick={() => like(c.id, !liked)}>
+                  <i className={liked ? "fa-solid fa-heart" : "fa-regular fa-heart"}></i> {liked ? "Liked" : "Like"}
+                </button>
+                <button type="button" className="sp-comment-action-btn nc-report" disabled={reported.has(c.id)} onClick={() => report(c.id)}>
+                  <i className="fa-regular fa-flag"></i> {reported.has(c.id) ? "Reported" : "Report"}
+                </button>
+              </>
+            ) : null}
+          </div>
+          {replyFor?.targetId === c.id ? (
+            <div className="sp-reply-form-wrap">
+              <Composer key={c.id} postId={postId} target={replyFor} loggedIn={loggedIn} meName={meName} asWriter={author} onPosted={posted(threadId)} onCancel={() => setReplyFor(null)} />
             </div>
           ) : null}
         </div>
-        <div className="sp-comment-actions">
-          <span className="sp-comment-date" suppressHydrationWarning>
-            {formatDate(c.created_at)}
-          </span>
-          {!c.pending ? (
-            <button type="button" className="sp-comment-action-btn" onClick={() => openReply(c, threadId)} aria-expanded={replyFor?.targetId === c.id}>
-              {replyFor?.targetId === c.id ? "Cancel" : "Reply"}
-            </button>
-          ) : null}
-        </div>
-        {replyFor?.targetId === c.id ? (
-          <div className="sp-reply-form-wrap">
-            <Composer key={c.id} postId={postId} target={replyFor} loggedIn={loggedIn} meName={meName} onPosted={posted(threadId)} onCancel={() => setReplyFor(null)} />
-          </div>
-        ) : null}
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div id="comments" className="nc">
       <h2 className="sp-comments-title">
         Comments <span className="nc-count">{count}</span>
       </h2>
-      <Composer postId={postId} loggedIn={loggedIn} meName={meName} onPosted={posted(null)} />
+      <Composer postId={postId} loggedIn={loggedIn} meName={meName} asWriter={author} onPosted={posted(null)} />
       {parents.length ? (
         <div className="nc-list">
           {parents.slice(0, shown).map((c) => {
