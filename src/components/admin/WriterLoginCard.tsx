@@ -3,7 +3,8 @@ import { useActionState, useState } from "react";
 import { writerLoginAction, type LoginState } from "@/app/newlogin/(panel)/writers/login-actions";
 import RevealPassword from "./RevealPassword";
 
-export type WriterAccount = { email: string; status: "active" | "suspended"; mustChange: boolean; lastLogin: string | null; created: string; pwSaved: boolean } | null;
+/** linked: the writer's own site account (they signed up on the site), not one made here */
+export type WriterAccount = { email: string; status: "active" | "suspended"; mustChange: boolean; lastLogin: string | null; created: string; pwSaved: boolean; linked?: boolean } | null;
 export type WriterLogRow = { action: string; detail: string; at: string; device: string };
 
 const when = (iso: string | null) =>
@@ -18,7 +19,9 @@ export default function WriterLoginCard({ writerId, writerName, site, account, l
 
   const message = state?.password
     ? `Assalam o Alaikum ${writerName}!\n\nYour Kitab Nagri Writer Studio login is ready.\n\nOpen: ${site}/studio/login/\nEmail: ${state.email}\nPassword: ${state.password}${state.must === false ? "" : "\n\nWhen you log in the first time, please set your own new password."}`
-    : "";
+    : state?.linked
+      ? `Assalam o Alaikum ${writerName}!\n\nYour Kitab Nagri account (${state.email}) can now open Writer Studio.\n\nOpen: ${site}/studio/login/\nLog in with the same email and password you use on Kitab Nagri. If you are already signed in on the site, Writer Studio opens straight away.`
+      : "";
 
   const Btn = ({ op, children, cls = "a-btn a-btn-g a-btn-sm", ask }: { op: string; children: React.ReactNode; cls?: string; ask?: string }) => (
     <button className={cls} name="op" value={op} disabled={busy} onClick={(e) => ask && !confirm(ask) && e.preventDefault()}>
@@ -32,13 +35,13 @@ export default function WriterLoginCard({ writerId, writerName, site, account, l
         <i className="fa-solid fa-key"></i> Writer Studio login
       </h3>
       <p className="a-muted" style={{ fontSize: ".8rem", marginTop: 0 }}>
-        Writers can&apos;t sign up by themselves. Make a login here and send it to the writer. With it they can add and schedule episodes, change their photo, bio and social links, reply to comments and see their views. They can&apos;t delete novels or touch any SEO settings.
+        Writers can&apos;t sign up by themselves. Make a login here and send it to the writer. If the writer already has an account on the site, enter that email: the same account becomes their writer login (one login for the site and Studio). With it they can add and schedule episodes, change their photo, bio and social links, reply to comments and see their views. They can&apos;t delete novels or touch any SEO settings.
       </p>
 
       {state?.err ? <div className="a-alert err">{state.err}</div> : null}
       {state?.ok ? <div className="a-alert ok">{state.ok}</div> : null}
 
-      {state?.password ? (
+      {message ? (
         <div className="a-alert info" style={{ whiteSpace: "pre-wrap", fontFamily: "ui-monospace,Consolas,monospace", fontSize: ".82rem" }}>
           {message}
           <div className="a-row" style={{ marginTop: 10, fontFamily: "inherit" }}>
@@ -51,9 +54,11 @@ export default function WriterLoginCard({ writerId, writerName, site, account, l
             >
               <i className={copied ? "fa-solid fa-check" : "fa-brands fa-whatsapp"}></i> {copied ? "Copied" : "Copy for WhatsApp"}
             </button>
-            <span className="a-muted" style={{ fontSize: ".75rem" }}>
-              You can see it again later with Show (main admin).
-            </span>
+            {state?.password ? (
+              <span className="a-muted" style={{ fontSize: ".75rem" }}>
+                You can see it again later with Show (main admin).
+              </span>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -151,9 +156,15 @@ export default function WriterLoginCard({ writerId, writerName, site, account, l
                   <i className="fa-solid fa-pause"></i> Pause
                 </Btn>
               )}
-              <Btn op="remove" cls="a-btn a-btn-d a-btn-sm" ask={`Delete ${writerName}'s login (${account.email})? They won't be able to open Writer Studio. The writer profile and novels stay as they are. This can't be undone, but you can make a new login later.`}>
-                <i className="fa-solid fa-trash"></i> Delete login
-              </Btn>
+              {account.linked ? (
+                <Btn op="remove" cls="a-btn a-btn-d a-btn-sm" ask={`Remove Writer Studio access from ${account.email}? Their own site account stays as it was. You can link it again later.`}>
+                  <i className="fa-solid fa-link-slash"></i> Remove Studio access
+                </Btn>
+              ) : (
+                <Btn op="remove" cls="a-btn a-btn-d a-btn-sm" ask={`Delete ${writerName}'s login (${account.email})? They won't be able to open Writer Studio. The writer profile and novels stay as they are. This can't be undone, but you can make a new login later.`}>
+                  <i className="fa-solid fa-trash"></i> Delete login
+                </Btn>
+              )}
             </div>
             {setPw ? (
               <div className="a-field" style={{ marginTop: 12 }}>

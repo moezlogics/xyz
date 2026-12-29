@@ -23,7 +23,10 @@ export async function POST(req: Request) {
   let isNew = false;
   if (m) {
     if (!m.google_id) {
-      if (m.password_hash) return Response.json({ error: "An account with this email already exists. Sign in with your email and password, or contact support to link Google." }, { status: 409 });
+      // one account per email: Google sign-in joins the existing account (also a writer's Studio login)
+      // when Google has checked that this person owns the email
+      if (m.password_hash && p.email_verified !== "true")
+        return Response.json({ error: "An account with this email already exists. Sign in with your email and password, or contact support to link Google." }, { status: 409 });
       await members.updateOne({ _id: m._id }, { $set: { google_id: p.sub, profile_pic: m.profile_pic || p.picture || null } });
       m = { ...m, google_id: p.sub, profile_pic: m.profile_pic || p.picture || null };
     }

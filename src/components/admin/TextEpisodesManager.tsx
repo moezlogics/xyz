@@ -189,7 +189,7 @@ export default function TextEpisodesManager({
     setMsg("");
     if (!r) return setEdit({ id: 0, title: `Episode ${rows.length + 1}`, body: "", status: "published", at: toInput(suggestNext(rows)) });
     setBusy(true);
-    const res = await call<{ chapter: { title: string; body: string; status: ChapterStatus; at: string | null } | null }>("get", { id: r.id }).finally(() => setBusy(false));
+    const res = await call<{ chapter: { title: string; body: string; status: ChapterStatus; at: string | null } | null }>("get", { id: r.id, postId }).finally(() => setBusy(false));
     if (res.chapter) setEdit({ id: r.id, ...res.chapter, at: res.chapter.at ? toInput(new Date(res.chapter.at)) : toInput(suggestNext(rows)) });
     else alert(res.error || "Could not open this episode.");
   };

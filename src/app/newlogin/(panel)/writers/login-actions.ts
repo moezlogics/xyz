@@ -6,8 +6,9 @@ import { int, requireAdmin, str } from "@/lib/admin";
 import { logWriter, makePassword, passwordProblem } from "@/lib/writerAuth";
 import { openPassword, sealPassword } from "@/lib/pwVault";
 
-/** must: the writer has to choose their own password after logging in with this one */
-export type LoginState = { ok?: string; err?: string; password?: string; email?: string; must?: boolean; at?: number } | null;
+/** must: the writer has to choose their own password after logging in with this one.
+ *  linked: the writer's own site account (same email) became their Studio login. */
+export type LoginState = { ok?: string; err?: string; password?: string; email?: string; must?: boolean; linked?: boolean; at?: number } | null;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -39,7 +40,28 @@ export async function writerLoginAction(_prev: LoginState, fd: FormData): Promis
     if (m) return { err: "This writer already has a login." };
     const email = str(fd, "email", 160).toLowerCase();
     if (!EMAIL.test(email)) return { err: "Please enter a valid email address." };
-    if (await members.findOne({ email }, { projection: { _id: 1 } })) return { err: "This email is already used by another account. Use a different email." };
+    const own = await members.findOne({ email });
+    if (own) {
+      // One account for everything: the writer already made an account on the site with this email,
+      // so that same account becomes their Writer Studio login (saved novels, comments, password all stay).
+      if (own.writer_id) {
+        const other = await writers.findOne({ _id: own.writer_id }, { projection: { name: 1 } });
+        return { err: `This email is already the Writer Studio login of ${other?.name || "another writer"}.` };
+      }
+      if (own.status !== "active") return { err: "This email's site account is suspended, so it can't be used as a writer login." };
+      // signed up with Google only: it also gets a password, for the Writer Studio login page
+      const password = own.password_hash ? "" : makePassword();
+      await members.updateOne(
+        { _id: own._id },
+        { $set: { writer_id: writerId, ...(password ? { password_hash: await hashPassword(password), pw_enc: sealPassword(password), must_change_pw: true } : {}) } },
+      );
+      await logWriter({ writerId, memberId: own._id }, "Admin linked their site account", { detail: `${email} · by admin ${admin.username}` });
+      return done(
+        password
+          ? { ok: `${email} already had a site account (signed up with Google). It is now ${w.name}'s writer login too, with the password below for Writer Studio.`, password, email, must: true, linked: true }
+          : { ok: `${email} already had a site account (${own.name}). It is now ${w.name}'s writer login too: same email and password for the site and Writer Studio.`, email, linked: true },
+      );
+    }
     const password = makePassword();
     await members.insertOne({
       _id: await nextId("members"),
@@ -98,12 +120,18 @@ export async function writerLoginAction(_prev: LoginState, fd: FormData): Promis
       const email = str(fd, "email", 160).toLowerCase();
       if (!EMAIL.test(email)) return { err: "Please enter a valid email address." };
       if (email === m.email) return { ok: "Email is the same." };
-      if (await members.findOne({ email, _id: { $ne: m._id } }, { projection: { _id: 1 } })) return { err: "This email is already used by another account." };
+      if (await members.findOne({ email, _id: { $ne: m._id } }, { projection: { _id: 1 } }))
+        return { err: "This email already has its own account on the site. To make that account the writer's login, remove this login first, then use Create login with that email." };
       await members.updateOne({ _id: m._id }, { $set: { email } });
       await note(`Admin changed the login email to ${email}`);
       return done({ ok: "Email changed. The writer logs in with the new email." });
     }
     case "remove":
+      if (m.created_by !== "admin") {
+        // the writer's own site account (linked by an admin): only the Studio access goes
+        await members.updateOne({ _id: m._id }, { $set: { writer_id: null, must_change_pw: false }, $unset: { pw_enc: "" } });
+        return done({ ok: "Writer Studio access removed. Their own site account stays as it was." });
+      }
       await members.deleteOne({ _id: m._id });
       return done({ ok: "Login deleted. The writer profile and novels are unchanged." });
   }
