@@ -168,6 +168,40 @@ export interface MediaItem {
   thumb: string;
 }
 
+/**
+ * Big photos are made smaller in the browser first (longest side 2000px, the size the site keeps anyway),
+ * so the upload is quick and stays under any server size limit. GIF, SVG and small files go as they are.
+ */
+async function shrinkImage(f: File): Promise<File> {
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || typeof createImageBitmap !== "function") return f;
+  const bmp = await createImageBitmap(f).catch(() => null);
+  if (!bmp) return f;
+  const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  if (scale === 1 && f.size <= 1.5 * 1024 * 1024) return (bmp.close(), f);
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(bmp.width * scale);
+  cv.height = Math.round(bmp.height * scale);
+  cv.getContext("2d")?.drawImage(bmp, 0, 0, cv.width, cv.height);
+  bmp.close();
+  const blob = await new Promise<Blob | null>((ok) => cv.toBlob(ok, "image/webp", 0.92));
+  if (!blob || blob.type !== "image/webp" || blob.size >= f.size) return f;
+  return new File([blob], f.name.replace(/\.[^.]+$/, "") + ".webp", { type: "image/webp" });
+}
+
+/** Upload one picture to the media library. Throws with a message that says what went wrong. */
+export async function uploadImage(f: File, hint = ""): Promise<MediaItem> {
+  const fd = new FormData();
+  fd.append("file", await shrinkImage(f), f.name);
+  if (hint) fd.append("hint", hint);
+  const r = await fetch("/newlogin/media/api/", { method: "POST", body: fd }).catch(() => null);
+  if (!r) throw new Error("Couldn't reach the site. Check the internet and try again.");
+  if (r.status === 413) throw new Error("The server refused this file because it is too big (413). In CloudPanel open this site → Vhost and add: client_max_body_size 50M;");
+  if (r.status === 401) throw new Error("Your admin login has ended. Log in again, then upload.");
+  const d = (await r.json().catch(() => null)) as { item?: MediaItem; error?: string } | null;
+  if (d?.item) return d.item;
+  throw new Error(d?.error || `Upload failed (server error ${r.status}).`);
+}
+
 export function MediaLibrary({ onPick, onClose }: { onPick: (m: MediaItem) => void; onClose: () => void }) {
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [q, setQ] = useState("");
@@ -194,14 +228,16 @@ export function MediaLibrary({ onPick, onClose }: { onPick: (m: MediaItem) => vo
               hidden
               onChange={async (e) => {
                 const f = e.target.files?.[0];
+                e.target.value = "";
                 if (!f) return;
                 setBusy(true);
-                const fd = new FormData();
-                fd.append("file", f);
-                const d = await fetch("/newlogin/media/api/", { method: "POST", body: fd }).then((r) => r.json());
-                setBusy(false);
-                if (d.item) onPick(d.item);
-                else alert(d.error || "Upload failed");
+                try {
+                  onPick(await uploadImage(f));
+                } catch (err) {
+                  alert((err as Error).message);
+                } finally {
+                  setBusy(false);
+                }
               }}
             />
           </label>
@@ -235,9 +271,32 @@ export function ImageField({ name, current = "", label = "Image", wide = false, 
   const [path, setPath] = useState(current);
   const [preview, setPreview] = useState(current ? `/${current.replace(/^\/+/, "")}` : "");
   const [lib, setLib] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  // the picture is uploaded as soon as it is chosen; the form only sends its path
+  const upload = async (f: File) => {
+    const before = { path, preview };
+    const local = URL.createObjectURL(f);
+    setPreview(local);
+    setErr("");
+    setBusy(true);
+    try {
+      const form = fileRef.current?.form;
+      const title = (form?.elements.namedItem("title") as HTMLInputElement | null)?.value || (form?.elements.namedItem("name") as HTMLInputElement | null)?.value || "";
+      const m = await uploadImage(f, title ? `${label}: ${title}` : label);
+      setPath(m.path);
+    } catch (e) {
+      setPath(before.path);
+      setPreview(before.preview);
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+      URL.revokeObjectURL(local);
+    }
+  };
   return (
-    <div className="a-field">
+    <div className="a-field" style={{ position: "relative" }}>
       <label>{label}</label>
       <div className="a-img-pick">
         {preview ? (
@@ -249,17 +308,18 @@ export function ImageField({ name, current = "", label = "Image", wide = false, 
           </div>
         )}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <label className="a-btn a-btn-g a-btn-sm">
-            <i className="fa-solid fa-upload"></i> Upload new
+          <label className="a-btn a-btn-g a-btn-sm" aria-disabled={busy}>
+            <i className={busy ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-upload"}></i> {busy ? "Uploading…" : "Upload new"}
             <input
               ref={fileRef}
               type="file"
-              name={`${name}_file`}
               accept="image/*"
               hidden
+              disabled={busy}
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setPreview(URL.createObjectURL(f));
+                e.target.value = "";
+                if (f) void upload(f);
               }}
             />
           </label>
@@ -270,10 +330,11 @@ export function ImageField({ name, current = "", label = "Image", wide = false, 
             <button
               type="button"
               className="a-btn a-btn-d a-btn-xs"
+              disabled={busy}
               onClick={() => {
                 setPath("");
                 setPreview("");
-                if (fileRef.current) fileRef.current.value = "";
+                setErr("");
               }}
             >
               Remove
@@ -281,15 +342,32 @@ export function ImageField({ name, current = "", label = "Image", wide = false, 
           ) : null}
         </div>
       </div>
+      {err ? (
+        <div className="a-alert err" style={{ marginTop: 8, fontSize: ".8rem" }}>
+          {err}
+        </div>
+      ) : null}
       {help ? <small>{help}</small> : null}
       <input type="hidden" name={name} value={path} />
+      {busy ? (
+        // stops Save while the picture is still on its way (the browser shows this message)
+        <input
+          ref={(el) => el?.setCustomValidity("Please wait, the picture is still uploading.")}
+          required
+          value=""
+          onChange={() => {}}
+          tabIndex={-1}
+          aria-hidden="true"
+          style={{ position: "absolute", opacity: 0, width: 1, height: 1, pointerEvents: "none" }}
+        />
+      ) : null}
       {lib ? (
         <MediaLibrary
           onClose={() => setLib(false)}
           onPick={(m) => {
             setPath(m.path);
             setPreview(`/${m.path}`);
-            if (fileRef.current) fileRef.current.value = "";
+            setErr("");
             setLib(false);
           }}
         />

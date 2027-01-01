@@ -263,6 +263,8 @@ export interface Media {
   ai_model?: string;
   ai_error?: string; // last AI failure, "" when fine
   ai_pending?: boolean; // waiting for the background AI job
+  ai_hint?: string; // what the uploader said it is for (e.g. "Cover image: <novel>")
+  ai_ctx?: boolean; // the AI knew where the image is used (novel, writer, category)
   mime: string;
   filesize: number;
   width: number;

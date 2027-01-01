@@ -2,7 +2,7 @@ import type { Filter } from "mongodb";
 import { col } from "@/lib/db";
 import type { Media } from "@/lib/types";
 import { getAdmin } from "@/lib/auth";
-import { applyImageMeta, bustImageMeta, imageAiReady } from "@/lib/imageSeo";
+import { applyImageMeta, bustImageMeta, imageAiReady, syncSiteImages } from "@/lib/imageSeo";
 import { getSettings } from "@/lib/settings";
 import { thumbUrl } from "@/lib/utils";
 
@@ -28,6 +28,8 @@ async function stats() {
 
 export async function GET() {
   if (!(await getAdmin())) return Response.json({ error: "Not allowed" }, { status: 401 });
+  // covers, writer photos and category pictures that are not in the media library yet get their rows first
+  await syncSiteImages().catch((e) => console.error("[image-seo] sync", e));
   const s = await getSettings();
   return Response.json({ ...(await stats()), ready: imageAiReady(), model: s.image_ai_model || "gpt-4o-mini" }, { headers: noStore });
 }

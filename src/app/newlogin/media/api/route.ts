@@ -15,10 +15,14 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!(await getAdmin())) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const f = (await req.formData()).get("file");
+  const fd = await req.formData().catch(() => null);
+  if (!fd) return Response.json({ error: "The picture didn't arrive in full. Try again." }, { status: 400 });
+  const f = fd.get("file");
   if (!(f instanceof File) || !f.size) return Response.json({ error: "No file" }, { status: 400 });
+  // where it will be used (e.g. "Cover image: Novel name"), so the AI text is about the right thing
+  const hint = String(fd.get("hint") || "").slice(0, 200);
   try {
-    const img = await saveImage(f);
+    const img = await saveImage(f, { hint });
     return Response.json({ item: { id: img.id, path: img.path, alt: f.name, thumb: thumbUrl(img.path, 200) } });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 400 });

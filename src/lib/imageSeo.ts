@@ -1,6 +1,7 @@
 import "server-only";
 import sharp from "sharp";
-import { col } from "./db";
+import fs from "node:fs/promises";
+import { col, nextId } from "./db";
 import { getSettings } from "./settings";
 import { storagePath } from "./storage";
 import type { Media } from "./types";
@@ -64,19 +65,21 @@ export async function imageContext(path: string): Promise<string> {
   return "";
 }
 
-const SYSTEM = [
-  "You write image SEO text for Kitab Nagri (kitabnagri.com.pk), a website where people read Urdu novels online and download them as PDF.",
-  "Look carefully at the image itself: people, their clothes and mood, the setting, colours, and any text printed on it (often the novel's title and the writer's name).",
-  "Also use the context about where the image is used. Return JSON with exactly these keys: alt, title, caption, description.",
-  'alt: under 125 characters. Say what it is and what is visible, most important words first, e.g. "Jaam e Mohabbat novel cover by Maliha Shah, a couple walking by the sea at sunset". Never start with "image of" or "picture of".',
-  'title: under 70 characters, a short name for the image, e.g. "Jaam e Mohabbat by Maliha Shah – novel cover".',
-  "caption: one natural sentence under 160 characters, the kind printed under a picture.",
-  "description: 2–3 sentences under 450 characters about what the image shows and how it relates to the novel or page.",
-  "Write in clear, simple English. Keep names exactly as written in the context (Roman Urdu spellings). Do not invent facts that are neither visible nor given (no plot, awards, prices). No keyword stuffing, no emojis, no hashtags.",
-].join("\n");
+function systemPrompt(site: string) {
+  return [
+    `You write image SEO text for ${site}, a website where people read Urdu novels online and download them as PDF.`,
+    "Look carefully at the image itself: people, their clothes, faces and mood, the setting, objects, colours, light, the art style, and any text printed on it (often the novel's title and the writer's name, in Urdu or English).",
+    "Also use the context about where the image is used. Return JSON with exactly these keys: alt, title, caption, description.",
+    'alt: under 125 characters. Say what it is and what is visible, most important words first, e.g. "Jaam e Mohabbat novel cover by Maliha Shah, a couple walking by the sea at sunset". Never start with "image of" or "picture of".',
+    'title: under 70 characters, a short name for the image, e.g. "Jaam e Mohabbat by Maliha Shah – Urdu novel cover".',
+    "caption: one or two natural sentences under 180 characters, the kind printed under a picture: name the novel and writer and the main thing shown.",
+    "description: a detailed paragraph of 3–5 sentences, under 700 characters. Describe what the picture shows in detail (people, setting, colours, mood, printed title), then how it fits the novel: its genres and the feeling the cover gives. End with the writer's name and that the novel can be read online or downloaded as PDF on the site when it is a novel cover.",
+    "Write in clear, simple English. Keep names exactly as written in the context (Roman Urdu spellings). Do not invent facts that are neither visible nor given (no plot, awards, prices). No keyword stuffing, no emojis, no hashtags.",
+  ].join("\n");
+}
 
 /** Ask the model about one stored image. Throws with a readable message on failure. */
-export async function generateImageMeta(path: string, hint = ""): Promise<ImageMeta & { model: string }> {
+export async function generateImageMeta(path: string, hint = ""): Promise<ImageMeta & { model: string; ctx: boolean }> {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY is not set in .env");
   if (/\.svg$/i.test(path)) throw new Error("SVG images are skipped");
@@ -90,16 +93,19 @@ export async function generateImageMeta(path: string, hint = ""): Promise<ImageM
   }
   const s = await getSettings();
   const model = s.image_ai_model?.trim() || process.env.OPENAI_IMAGE_MODEL || DEFAULT_MODEL;
-  const context = (await imageContext(path)) || (hint ? `Uploaded for: ${hint}.` : "Not known.");
+  const where = await imageContext(path);
+  const context = where || (hint ? `Uploaded for: ${hint}.` : "Not known.");
+  const host = (process.env.SITE_URL || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const site = `${s.site_name || "Kitab Nagri"}${host ? ` (${host})` : ""}`;
   const file = (path.split("/").pop() || "").replace(/^\d+-[a-f0-9]+-/, "").replace(/\.\w+$/, "").replace(/-/g, " ");
 
   const body = JSON.stringify({
     model,
     temperature: 0.3,
-    max_tokens: 400,
+    max_tokens: 700,
     response_format: { type: "json_object" },
     messages: [
-      { role: "system", content: SYSTEM },
+      { role: "system", content: systemPrompt(site) },
       {
         role: "user",
         content: [
@@ -127,9 +133,9 @@ export async function generateImageMeta(path: string, hint = ""): Promise<ImageM
       const d = await r.json().catch(() => null);
       if (!r.ok) throw new Error(d?.error?.message ? `OpenAI: ${d.error.message}` : `OpenAI error ${r.status}`);
       const j = JSON.parse(d?.choices?.[0]?.message?.content || "{}");
-      const meta = { alt: trim(j.alt, 125), title: trim(j.title, 70), caption: trim(j.caption, 160), description: trim(j.description, 450) };
+      const meta = { alt: trim(j.alt, 125), title: trim(j.title, 70), caption: trim(j.caption, 180), description: trim(j.description, 700) };
       if (!meta.alt) throw new Error("The model returned no alt text");
-      return { ...meta, model };
+      return { ...meta, model, ctx: !!where };
     } catch (e) {
       lastErr = (e as Error).message || "Request failed";
       if (/OpenAI: /.test(lastErr)) break; // key/model problems will not fix themselves
@@ -145,8 +151,8 @@ export async function applyImageMeta(id: number, { bust = true } = {}): Promise<
   const m = await media.findOne({ _id: id });
   if (!m) return null;
   try {
-    const meta = await generateImageMeta(m.path, m.alt_text || m.original_name);
-    const set = { alt_text: meta.alt, title: meta.title, caption: meta.caption, description: meta.description, ai_at: new Date(), ai_model: meta.model, ai_error: "", ai_pending: false };
+    const meta = await generateImageMeta(m.path, m.ai_hint || m.alt_text || m.original_name);
+    const set = { alt_text: meta.alt, title: meta.title, caption: meta.caption, description: meta.description, ai_at: new Date(), ai_model: meta.model, ai_error: "", ai_pending: false, ai_ctx: meta.ctx };
     await media.updateOne({ _id: id }, { $set: set });
     if (bust) await bustImageMeta();
     return { ...m, ...set };
@@ -181,14 +187,77 @@ function pump() {
   }
 }
 
-/** Called by saveImage. Waits ~8 s so the novel/writer the image belongs to is saved first. */
-export async function queueImageMeta(id: number, path: string) {
+/**
+ * Called by saveImage. A picture is uploaded as soon as it is chosen, before the novel (or writer)
+ * is saved, so this waits until the image is in use (checked every 15 s, up to ~4 minutes): then the
+ * AI knows which novel it is. After that it runs anyway, with what the uploader said it is for.
+ */
+export async function queueImageMeta(id: number, path: string, hint = "") {
   if (!imageAiReady() || !isAiImage(path)) return;
   const s = await getSettings();
   if (s.image_ai_enabled === false) return;
-  await (await col.media()).updateOne({ _id: id }, { $set: { ai_pending: true } });
-  setTimeout(() => {
+  await (await col.media()).updateOne({ _id: id }, { $set: { ai_pending: true, ...(hint ? { ai_hint: hint } : {}) } });
+  const started = Date.now();
+  const check = async () => {
+    const inUse = !!(await imageContext(path).catch(() => ""));
+    if (!inUse && Date.now() - started < 240_000) return void setTimeout(check, 15_000);
     queue.push(id);
     pump();
-  }, 8000);
+  };
+  setTimeout(check, 8000);
+}
+
+/**
+ * A novel/writer/category was saved with this picture: a few seconds later (once the save is in),
+ * write its AI text if it has none yet, or if it was written before anyone knew where the picture goes.
+ */
+export function refreshImageMeta(path: string) {
+  if (!path || !imageAiReady() || !isAiImage(path)) return;
+  setTimeout(async () => {
+    try {
+      const m = await (await col.media()).findOne({ path }, { projection: { _id: 1, ai_ctx: 1, ai_pending: 1, ai_at: 1, caption: 1 } });
+      if (!m || m.ai_pending || (m.ai_at ? m.ai_ctx !== false : !!m.caption)) return;
+      if ((await getSettings()).image_ai_enabled === false || !(await imageContext(path))) return;
+      queue.push(m._id);
+      pump();
+    } catch {}
+  }, 5000);
+}
+
+/**
+ * Pictures the site already uses (novel covers, writer photos, category pictures) that have no row in
+ * the media library yet, e.g. the ones brought over from WordPress: add their rows, so Image SEO can
+ * write their text. Returns how many were added.
+ */
+export async function syncSiteImages(): Promise<number> {
+  const [posts, writers, cats, media] = await Promise.all([col.posts(), col.writers(), col.categories(), col.media()]);
+  const used = [...(await posts.distinct("image")), ...(await writers.distinct("profile_pic")), ...(await cats.distinct("image"))];
+  const paths = [...new Set(used.filter((p): p is string => typeof p === "string" && isAiImage(p)))];
+  if (!paths.length) return 0;
+  const have = new Set((await media.find({ path: { $in: paths } }, { projection: { path: 1 } }).toArray()).map((m) => m.path));
+  let added = 0;
+  for (const p of paths) {
+    if (have.has(p)) continue;
+    const abs = storagePath(p);
+    if (!abs) continue;
+    const [st, info] = await Promise.all([fs.stat(abs).catch(() => null), sharp(abs).metadata().catch(() => null)]);
+    if (!st || !info?.format) continue;
+    const name = p.split("/").pop() || p;
+    await media.insertOne({
+      _id: await nextId("media"),
+      filename: name,
+      original_name: name,
+      path: p,
+      alt_text: "",
+      caption: "",
+      description: "",
+      mime: `image/${info.format}`,
+      filesize: st.size,
+      width: info.width || 0,
+      height: info.height || 0,
+      created_at: st.mtime,
+    });
+    added++;
+  }
+  return added;
 }

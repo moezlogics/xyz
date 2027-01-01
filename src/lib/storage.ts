@@ -31,7 +31,29 @@ export interface SavedImage {
  * {mediaId}-{uniq}-{seo-name}.webp + -x200 / -x400 / -x800 copies, and a media row.
  * Quality is kept high (90 for the main file, 82 for the copies) so covers with text stay crisp.
  */
-export async function saveImage(file: File, opts: { dir?: "images" | "uploads/profiles"; alt?: string; prefix?: string; maxWidth?: number } = {}): Promise<SavedImage> {
+/** The real reason, in plain words, when a picture can't be stored. */
+function saveError(e: unknown, dir: string): Error {
+  const code = (e as NodeJS.ErrnoException)?.code || "";
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS")
+    return new Error(`The site isn't allowed to save pictures in ${dir}. Run deploy.sh again as root (it gives the site its folders back), then upload again.`);
+  if (code === "ENOSPC") return new Error("The server's disk is full, so the picture couldn't be saved.");
+  if (code === "ENOENT") return new Error(`The pictures folder ${dir} couldn't be made. Check STORAGE_DIR in .env.`);
+  const msg = (e as Error)?.message || String(e);
+  if (/unsupported image format|Input buffer|corrupt|VipsJpeg|pngload|webpload/i.test(msg)) return new Error("This file couldn't be read as a picture. Save it again as JPG or PNG and upload that.");
+  return new Error(`The picture couldn't be saved: ${msg}`);
+}
+
+export async function saveImage(file: File, opts: { dir?: "images" | "uploads/profiles"; alt?: string; prefix?: string; maxWidth?: number; hint?: string } = {}): Promise<SavedImage> {
+  try {
+    return await storeImage(file, opts);
+  } catch (e) {
+    if (e instanceof Error && /^(Only image files|Image is larger)/.test(e.message)) throw e;
+    console.error("[upload]", e);
+    throw saveError(e, storageDir(opts.dir || "images"));
+  }
+}
+
+async function storeImage(file: File, opts: { dir?: "images" | "uploads/profiles"; alt?: string; prefix?: string; maxWidth?: number; hint?: string }): Promise<SavedImage> {
   const dir = opts.dir || "images";
   const original = file.name || "image";
   if (!IMAGE_EXT.test(original) && !/^image\//.test(file.type)) throw new Error("Only image files are allowed");
@@ -84,7 +106,7 @@ export async function saveImage(file: File, opts: { dir?: "images" | "uploads/pr
     created_at: new Date(),
   });
   // alt/caption/description by AI, in the background (the upload does not wait)
-  void import("./imageSeo").then((m) => m.queueImageMeta(id, rel)).catch(() => {});
+  void import("./imageSeo").then((m) => m.queueImageMeta(id, rel, opts.hint)).catch(() => {});
   return { id, path: rel, width, height };
 }
 

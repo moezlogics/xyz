@@ -51,7 +51,10 @@ export async function imageFrom(fd: FormData, name: string, alt = ""): Promise<s
     const { saveImage } = await import("./storage");
     return (await saveImage(up, { alt })).path;
   }
-  return str(fd, name, 500);
+  const path = str(fd, name, 500);
+  // the picture is now in use: make sure it has its AI text about this novel/writer/category
+  if (path) void import("./imageSeo").then((m) => m.refreshImageMeta(path)).catch(() => {});
+  return path;
 }
 
 export function back(path: string, msg: string, type: "ok" | "err" = "ok"): never {
