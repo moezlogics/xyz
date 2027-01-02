@@ -4,6 +4,12 @@
  * Desktop (≥1024px): the same top bar (search · logo · saved), content centred under it.
  * No blur / backdrop-filter anywhere: low-end phones stay smooth.
  */
+/* Until the web font arrives, the phone's own font is shown at the web font's width and height,
+   so lines break at the same place and nothing moves when it arrives. */
+@font-face{font-family:"PJS Roboto";font-weight:200 500;src:local("Roboto"),local("Roboto-Regular");size-adjust:105.2%;ascent-override:98.7%;descent-override:21.1%;line-gap-override:0%;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:"PJS Roboto";font-weight:600 900;src:local("Roboto Bold"),local("Roboto-Bold");size-adjust:107.1%;ascent-override:96.9%;descent-override:20.7%;line-gap-override:0%;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:"PJS Arial";font-weight:200 500;src:local("Arial"),local("ArialMT");size-adjust:105%;ascent-override:98.9%;descent-override:21.1%;line-gap-override:0%;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:"PJS Arial";font-weight:600 900;src:local("Arial Bold"),local("Arial-BoldMT");size-adjust:100.8%;ascent-override:102.9%;descent-override:22%;line-gap-override:0%;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122}
 .xyz-app {
   --x-teal: var(--theme-primary, #249990);
   --x-deep: var(--theme-secondary, #186d66);
@@ -12,7 +18,7 @@
   --x-line: #dbe8e6;
   --x-muted: #44605d;
   --x-gold: #f0a43a;
-  --x-serif: "Plus Jakarta Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --x-serif: "Plus Jakarta Sans Variable", "PJS Roboto", "PJS Arial", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-sans: var(--x-serif);
   --x-tabs: 64px;
 }
@@ -123,14 +129,23 @@ body.xyz-app:has(.nv-act) {
   width: 22px;
   height: 22px;
 }
-.xyz-app:has(.nv) .xa-bar {
-  display: none;
+/* phones: a novel page starts at the very top and has its own buttons there. The bar keeps its
+   place in the page and the novel is pulled up over it: taking the bar away instead would make
+   the whole page jump up while it is opening. */
+@media (max-width: 1023px) {
+  @supports selector(:has(*)) {
+    .xyz-app:has(.nv) .xa-bar {
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .xa-main > .nv {
+      margin-top: -56px;
+    }
+  }
 }
 /* desktop: the same bar, its icons lined up with the page edges */
 @media (min-width: 1024px) {
-  .xa-bar,
-  .xyz-app:has(.nv) .xa-bar {
-    display: block;
+  .xa-bar {
     z-index: 50;
   }
   .xa-in {
@@ -981,8 +996,7 @@ body:has(.nv-act) .xa-tabs {
   background: var(--x-teal);
   border-bottom: 0;
 }
-.nv-top .nv-ib,
-.nv-top .sp-save {
+.nv-top .nv-ib {
   color: #fff !important;
 }
 .nv-top .xa-logo {
@@ -1005,6 +1019,9 @@ body:has(.nv-act) .xa-tabs {
   font-size: 1.05rem;
   text-decoration: none;
   cursor: pointer;
+}
+.nv-top .sp-save {
+  color: #fff !important;
 }
 .nv-ib svg {
   width: 22px;

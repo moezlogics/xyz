@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { adLayout, adsAt, type AdConfig, type AdPage, type AdSize, type AdUnit } from "@/lib/ads";
+import { adLayout, adsAt, type AdConfig, type AdPage, type AdUnit } from "@/lib/ads";
+import { whenQuiet } from "@/lib/quiet";
 
 declare global {
   interface Window {
@@ -26,35 +27,38 @@ const SCRIPT_ID = "adsbygoogle-js";
 
 /**
  * Ads wait until the visitor starts using the page (first touch, scroll or key) or
- * 5 seconds after it loads, then run in idle time, and never while a reader is open.
- * AdSense is heavy: this keeps the first seconds of every page quick on cheap phones.
+ * 5 seconds after it loads, then start in a quiet moment (lib/quiet.ts), and never while
+ * a reader is open. AdSense is heavy: this keeps the first seconds of every page quick on
+ * cheap phones, and its start never lands on top of a tap.
  */
-function whenCalm(run: () => void) {
-  let done = false;
-  let t: ReturnType<typeof setTimeout> | undefined;
-  const evs = ["pointerdown", "touchstart", "scroll", "keydown"] as const;
-  const off = () => evs.forEach((e) => window.removeEventListener(e, go));
-  function go() {
-    if (done) return;
-    if (t) clearTimeout(t);
-    const b = document.body.classList;
-    if (b.contains("reader-open") || b.contains("tr-open")) {
-      t = setTimeout(go, 3000);
-      return;
-    }
-    done = true;
-    off();
-    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    if (ric) ric(run, { timeout: 2000 });
-    else setTimeout(run, 200);
+const readerOpen = () => document.body.classList.contains("reader-open") || document.body.classList.contains("tr-open");
+interface Gate {
+  path: string;
+  open: boolean;
+  waiting: Set<() => void>;
+}
+let gate: Gate | null = null;
+/** One wait per page: when it is over, every ad place of that page may start. */
+function whenCalm(run: () => void): () => void {
+  const path = location.pathname;
+  if (gate?.path !== path) {
+    const g: Gate = (gate = { path, open: false, waiting: new Set() });
+    whenQuiet(
+      () => {
+        g.open = true;
+        g.waiting.forEach((r) => r());
+        g.waiting.clear();
+      },
+      { order: 1, at: 5000, blocked: readerOpen },
+    );
   }
-  evs.forEach((e) => window.addEventListener(e, go, { passive: true }));
-  t = setTimeout(go, 5000);
-  return () => {
-    done = true;
-    off();
-    if (t) clearTimeout(t);
-  };
+  const g = gate!;
+  if (g.open) {
+    run();
+    return () => {};
+  }
+  g.waiting.add(run);
+  return () => void g.waiting.delete(run);
 }
 
 function loadAdSense(client: string) {
@@ -97,13 +101,6 @@ export function useAdsAt(page: AdPage, at: string): AdUnit[] {
   return useMemo(() => adsAt(config, page, at, layout), [config, page, at, layout]);
 }
 
-const FORMAT: Record<AdSize, string> = {
-  banner: "horizontal",
-  box: "rectangle",
-  auto: "auto",
-  multiplex: "autorelaxed",
-};
-
 function Ad({ unit, className }: { unit: AdUnit; className?: string }) {
   const client = unit?.client ?? "";
   const slot = unit?.slot ?? "";
@@ -111,6 +108,7 @@ function Ad({ unit, className }: { unit: AdUnit; className?: string }) {
   const ins = useRef<HTMLModElement>(null);
   const [near, setNear] = useState(false);
   const [unfilled, setUnfilled] = useState(false);
+  const [gone, setGone] = useState(false);
 
   // Load only after initial page load completes AND slot is within ~600px of viewport.
   useEffect(() => {
@@ -147,7 +145,7 @@ function Ad({ unit, className }: { unit: AdUnit; className?: string }) {
     };
   }, [slot, near]);
 
-  // Push once to adsbygoogle and collapse smoothly if AdSense returns unfilled.
+  // Push once to adsbygoogle and watch whether AdSense had an ad for this place.
   useEffect(() => {
     const el = ins.current;
     if (!near || !slot || !el) return;
@@ -166,24 +164,45 @@ function Ad({ unit, className }: { unit: AdUnit; className?: string }) {
     return () => mo.disconnect();
   }, [near, client, slot]);
 
-  if (!unit || unfilled) return null;
+  // No ad came: take the empty space away, but only once it is below the screen. Closing it in
+  // front of the reader (or above them) would make the page jump.
+  useEffect(() => {
+    const el = box.current;
+    if (!unfilled || gone || !el) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry || entry.isIntersecting) return;
+      const edge = entry.rootBounds?.bottom ?? window.innerHeight;
+      if (entry.boundingClientRect.top >= edge) {
+        io.disconnect();
+        setGone(true);
+      }
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [unfilled, gone]);
+
+  if (!unit || gone) return null;
   const isLocal = typeof window !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
 
   return (
-    <div ref={box} className={`kn-ad kn-ad--${unit.size}${className ? ` ${className}` : ""}`}>
+    <div ref={box} className={`kn-ad kn-ad--${unit.size}${unfilled ? " is-empty" : ""}${className ? ` ${className}` : ""}`}>
       {unit.showLabel ? <p className="kn-ad-label">Advertisement</p> : null}
-      {near ? (
-        <ins
-          ref={ins}
-          className="adsbygoogle"
-          style={{ display: "block" }}
-          data-ad-client={unit.client}
-          data-ad-slot={unit.slot}
-          data-ad-format={FORMAT[unit.size]}
-          data-full-width-responsive="true"
-          {...(isLocal ? { "data-adtest": "on" } : {})}
-        />
-      ) : null}
+      {/* The box has its full height from the first paint and the ad fills exactly that box
+          (Google's "fixed height, full width" setup, sizes in critical.css), so nothing on the
+          page moves when the ad arrives. */}
+      <div className="kn-ad-box">
+        {near ? (
+          <ins
+            ref={ins}
+            className="adsbygoogle"
+            data-ad-client={unit.client}
+            data-ad-slot={unit.slot}
+            data-full-width-responsive="false"
+            {...(isLocal ? { "data-adtest": "on" } : {})}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

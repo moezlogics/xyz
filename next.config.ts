@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "60mb" },
     // CSS goes inside the HTML: no extra round trips before the first paint (slow mobile networks)
-    inlineCss: false,
+    inlineCss: true,
   },
   async headers() {
     const security = [

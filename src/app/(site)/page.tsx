@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { preload } from "react-dom";
-import { coverSrcSet, normalizeHeadings, thumbUrl } from "@/lib/utils";
+import { coverSrcSet, farHeight, normalizeHeadings, thumbUrl } from "@/lib/utils";
 import { getSettings, siteUrl } from "@/lib/settings";
 import { getArchive, getCarouselCategories, getPostsByIdsOrdered, getTrendingPosts } from "@/lib/data";
 import { getGenreShelves, getTopWriters } from "@/lib/xyzData";
@@ -26,9 +26,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return buildMeta(s, siteUrl(), { title, description: s.homepage_description || s.seo_description, path: "/" });
 }
 
-function Shelf({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
+/** `far`: expected height of a row far down the page; phones lay it out only when it comes near the screen. */
+function Shelf({ title, href, far, children }: { title: string; href?: string; far?: number; children: React.ReactNode }) {
   return (
-    <section className="xsec" aria-label={title}>
+    <section className={`xsec${far ? " kn-far" : ""}`} style={far ? ({ "--far": `${far}px` } as React.CSSProperties) : undefined} aria-label={title}>
       <div className="xs-h">
         <h2 className="xs">{title}</h2>
         {href ? (
@@ -138,7 +139,7 @@ export default async function HomePage() {
 
 
       {famous.length ? (
-        <Shelf title={s.homepage_famous_title?.trim() || "Famous novels"}>
+        <Shelf title={s.homepage_famous_title?.trim() || "Famous novels"} far={246}>
           <div className="xshelf">
             {famous.map((p) => (
               <BookCard key={p.id} post={p} sizes="160px" />
@@ -149,7 +150,7 @@ export default async function HomePage() {
       <AdZone page="home" at="after:famous" />
 
       {shelves.map((g) => (
-        <Shelf key={g.id} title={shortCat(g.name)} href={g.href}>
+        <Shelf key={g.id} title={shortCat(g.name)} href={g.href} far={246}>
           <div className="xshelf">
             {g.items.map((p) => (
               <BookCard key={p.id} post={p} sizes="160px" />
@@ -159,7 +160,7 @@ export default async function HomePage() {
       ))}
 
       {writers.length ? (
-        <Shelf title="Popular writers">
+        <Shelf title="Popular writers" far={160}>
           <div className="xwr">
             {writers.map((w) => (
               <Link key={w.href} href={w.href} prefetch={false}>
@@ -179,7 +180,7 @@ export default async function HomePage() {
       <AdZone page="home" at="after:writers" />
 
       {trending.length >= 4 ? (
-        <Shelf title="Most read">
+        <Shelf title="Most read" far={253}>
           <ol className="xrank" style={{ listStyle: "none", margin: 0 }}>
             {trending.map((p, i) => (
               <li key={p.id} className="xr">
@@ -195,7 +196,7 @@ export default async function HomePage() {
       {s.homepage_content || s.homepage_content_title ? (
         <section className="xh-note kn-prose" aria-label="About this site">
           {s.homepage_content_title ? <h2 className="xs">{s.homepage_content_title}</h2> : null}
-          {s.homepage_content ? <div dangerouslySetInnerHTML={{ __html: normalizeHeadings(s.homepage_content) }} /> : null}
+          {s.homepage_content ? <div className="kn-far" style={farHeight(s.homepage_content)} dangerouslySetInnerHTML={{ __html: normalizeHeadings(s.homepage_content) }} /> : null}
         </section>
       ) : null}
       <AdZone page="home" at="bottom" />

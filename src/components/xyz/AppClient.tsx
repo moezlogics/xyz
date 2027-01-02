@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Ic from "./Ic";
 import { useMe } from "../useMe";
+import { afterPaint } from "@/lib/quiet";
 
 export type SheetName = "search" | "menu" | "genres";
 export interface GenreLink {
@@ -19,9 +20,18 @@ export interface MenuLink {
   note?: string;
 }
 
-const EVT = "xyz:sheet";
+// Which sheet is open. A small store (not a custom event): React then updates the screen as
+// part of the tap itself instead of putting the update off.
+let current: SheetName | null = null;
+const listeners = new Set<() => void>();
+const subscribe = (f: () => void) => {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+};
 export function openSheet(name: SheetName | null) {
-  window.dispatchEvent(new CustomEvent(EVT, { detail: { name } }));
+  if (current === name) return;
+  current = name;
+  listeners.forEach((f) => f());
 }
 
 /** Any button that opens a sheet (search, menu, genres). */
@@ -33,20 +43,18 @@ export function SheetBtn({ sheet, className, label, children }: { sheet: SheetNa
   );
 }
 
-function useOpenSheet() {
-  const [name, setName] = useState<SheetName | null>(null);
-  useEffect(() => {
-    const on = (e: Event) => setName((e as CustomEvent).detail?.name || null);
-    window.addEventListener(EVT, on);
-    return () => window.removeEventListener(EVT, on);
-  }, []);
-  return [name, setName] as const;
+function useOpenSheet(): SheetName | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => current,
+    () => null,
+  );
 }
 
 /** The five tabs at the bottom (phones and tablets). */
 export function Tabs() {
   const path = usePathname() || "/";
-  const [sheet] = useOpenSheet();
+  const sheet = useOpenSheet();
   const tab = (key: string, label: string, icon: string, on: boolean, href?: string, sheetName?: SheetName) => {
     const inner = (
       <>
@@ -57,7 +65,7 @@ export function Tabs() {
       </>
     );
     return href ? (
-      <Link key={key} href={href} className={`xa-tab${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
+      <Link key={key} prefetch={false} href={href} className={`xa-tab${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
         {inner}
       </Link>
     ) : (
@@ -80,25 +88,31 @@ export function Tabs() {
 // ── sheets ─────────────────────────────────────────────────────────────
 
 export function Sheets({ genres, menu, wa }: { genres: GenreLink[]; menu: MenuLink[]; wa: string }) {
-  const [name] = useOpenSheet();
-  const setName = (_: null) => openSheet(null);
+  const name = useOpenSheet();
   const [shown, setShown] = useState<SheetName | null>(null);
   const [inState, setIn] = useState(false);
+  const [full, setFull] = useState(false);
   const path = usePathname();
   const box = useRef<HTMLDivElement>(null);
 
-  // open: mount, then slide in on the next frame; close: slide out, then unmount
+  // open: the empty sheet is there in the same moment as the tap, then its rows, then it
+  // slides in; close: slide out, then unmount
+  if (name && name !== shown) {
+    setShown(name);
+    setFull(false);
+  }
   useEffect(() => {
-    if (name) {
-      setShown(name);
-      // a timer, not requestAnimationFrame: rAF does not run in background tabs
-      const r = setTimeout(() => setIn(true), 20);
-      return () => clearTimeout(r);
-    }
+    if (name) return afterPaint(() => startTransition(() => setFull(true)));
     setIn(false);
-    const t = setTimeout(() => setShown(null), 260);
+    const t = setTimeout(() => (setShown(null), setFull(false)), 260);
     return () => clearTimeout(t);
   }, [name]);
+  useEffect(() => {
+    if (!name || !full) return;
+    // a timer, not requestAnimationFrame: rAF does not run in background tabs
+    const r = setTimeout(() => setIn(true), 20);
+    return () => clearTimeout(r);
+  }, [name, full]);
 
   // a link inside a sheet was followed
   useEffect(() => {
@@ -106,29 +120,31 @@ export function Sheets({ genres, menu, wa }: { genres: GenreLink[]; menu: MenuLi
   }, [path]);
 
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || !full) return;
     const html = document.documentElement;
     const prev = html.style.overflow;
-    html.style.overflow = "hidden";
+    // after the sheet is on screen: locking the scroll makes the phone lay out the page again
+    const unlock = afterPaint(() => (html.style.overflow = "hidden"));
     const back = document.activeElement as HTMLElement | null;
     const key = (e: KeyboardEvent) => e.key === "Escape" && openSheet(null);
     window.addEventListener("keydown", key);
     setTimeout(() => ((box.current?.querySelector("input") || box.current?.querySelector("button")) as HTMLElement | null)?.focus(), 30);
     return () => {
+      unlock();
       html.style.overflow = prev;
       window.removeEventListener("keydown", key);
       back?.focus?.();
     };
-  }, [shown]);
+  }, [shown, full]);
 
   if (!shown) return null;
-  const close = () => setName(null);
+  const close = () => openSheet(null);
   const title = shown === "menu" ? "Menu" : shown === "genres" ? "Genres" : "Search";
   return (
     <>
-      <div className={`xa-scrim${inState ? " in" : ""}`} onClick={close} aria-hidden="true" />
+      <div className={`xa-scrim${name ? " in" : ""}`} onClick={close} aria-hidden="true" />
       <div ref={box} className={`xa-sheet${shown === "search" ? " full" : ""}${inState ? " in" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-        {shown === "search" ? (
+        {!full ? null : shown === "search" ? (
           <SearchSheet onClose={close} />
         ) : (
           <>
@@ -249,7 +265,10 @@ function useSearch(q: string) {
       ctrl.abort();
     };
   }, [q]);
-  return { hits, writers, loading };
+  // used as the key of the results: a new answer draws a new list. Re-using the old rows would move
+  // them to other places under the reader's eyes, and the browser counts that as the page jumping.
+  const sig = [...writers, ...(hits || [])].map((x) => x.link).join("|");
+  return { hits, writers, loading, sig };
 }
 
 const searchPage = (q: string) => `/search/?search=${encodeURIComponent(q.trim())}`;
@@ -302,7 +321,7 @@ function SearchResults({ q, hits, writers, loading, max = 20 }: { q: string; hit
 function SearchSheet({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [q, setQ] = useState("");
-  const found = useSearch(q);
+  const { sig, ...found } = useSearch(q);
   return (
     <>
       <div className="xq">
@@ -320,7 +339,7 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
         </form>
       </div>
       <div className="xa-sb" aria-live="polite">
-        <SearchResults q={q} {...found} />
+        <SearchResults key={sig} q={q} {...found} />
       </div>
     </>
   );

@@ -122,6 +122,8 @@ for id in $(pm2 jlist 2>/dev/null | "$NODE_BIN/node" -e '
   pm2 delete "$id" >/dev/null 2>&1 || true
 done
 pm2 delete "$NAME" >/dev/null 2>&1 || true
+# pages the old version saved while the new one was being built: they belong to the old build
+rm -rf "${DIR:?}/.next/server/route-cache"
 KN_NODE="$NODE_BIN/node" KN_HOME="$OWNER_HOME" pm2 start ecosystem.config.js
 pm2 save
 if command -v systemctl >/dev/null 2>&1 && ! systemctl is-enabled --quiet pm2-root 2>/dev/null; then

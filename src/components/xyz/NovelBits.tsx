@@ -8,6 +8,7 @@ export function BackBtn() {
   const router = useRouter();
   return (
     <Link
+      prefetch={false}
       href="/"
       className="nv-ib"
       aria-label="Back"

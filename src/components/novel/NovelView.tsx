@@ -3,7 +3,7 @@ import { getImageText, htmlImagePaths, withImageText, type CommentView, type Nov
 import { preconnect } from "react-dom";
 import { getSettings, siteUrl } from "@/lib/settings";
 import { bookSchema, breadcrumb } from "@/lib/seo";
-import { cleanDescription, coverSrcSet, extractDriveId, mediaUrl, normalizeHeadings, outsideLink, placeholderCover, thumbUrl } from "@/lib/utils";
+import { cleanDescription, coverSrcSet, extractDriveId, farHeight, mediaUrl, normalizeHeadings, outsideLink, placeholderCover, thumbUrl } from "@/lib/utils";
 import { avatarColor, initial, shortCat } from "@/lib/xyzText";
 import { BackBtn, ShareBtn } from "../xyz/NovelBits";
 import SiteLogo from "../xyz/SiteLogo";
@@ -92,7 +92,7 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
             <h1 className="nv-t xs">{n.title}</h1>
             {n.writer ? (
               <p className="nv-by">
-                by <Link href={writerPath(n.writer)}>{n.writer.name}</Link>
+                by <Link prefetch={false} href={writerPath(n.writer)}>{n.writer.name}</Link>
               </p>
             ) : null}
             {facts.length ? <p className="nv-facts">{facts.join(", ")}</p> : null}
@@ -172,7 +172,7 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
                       {label}
                     </span>
                   ) : (
-                    <Link key={x.id} href={novelPath(x.slug)} title={full}>
+                    <Link key={x.id} prefetch={false} href={novelPath(x.slug)} title={full}>
                       {label}
                     </Link>
                   );
@@ -194,7 +194,7 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
                 <div>
                   <dt>Writer</dt>
                   <dd>
-                    <Link href={writerPath(n.writer)}>{n.writer.name}</Link>
+                    <Link prefetch={false} href={writerPath(n.writer)}>{n.writer.name}</Link>
                   </dd>
                 </div>
               ) : null}
@@ -205,7 +205,7 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
                     {n.categories.map((c, i) => (
                       <span key={c.slug}>
                         {i ? ", " : ""}
-                        <Link href={categoryPath(c)}>{c.name}</Link>
+                        <Link prefetch={false} href={categoryPath(c)}>{c.name}</Link>
                       </span>
                     ))}
                   </dd>
@@ -262,7 +262,7 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
             <section className="nv-sec" aria-label={`More ${n.category.name}`}>
               <div className="xs-h">
                 <h2 className="xs">More {shortCat(n.category.name)} novels</h2>
-                <Link href={categoryPath(n.category)}>See all</Link>
+                <Link prefetch={false} href={categoryPath(n.category)}>See all</Link>
               </div>
               <div className="xshelf">
                 {n.relatedCategory.map((p) => (
@@ -274,7 +274,7 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
 
           {n.description ? (
             <section className="nv-sec" aria-label="About this novel">
-              <div className="nv-box kn-prose" dangerouslySetInnerHTML={{ __html: withImageText(normalizeHeadings(cleanDescription(n.description)), imgText) }} />
+              <div className="nv-box kn-prose kn-far" style={farHeight(n.description)} dangerouslySetInnerHTML={{ __html: withImageText(normalizeHeadings(cleanDescription(n.description)), imgText) }} />
             </section>
           ) : null}
           <AdZone page="novel" at="after:description" />
@@ -283,9 +283,9 @@ export default async function NovelView({ novel: n, comments }: { novel: NovelDe
             <section className="nv-sec" aria-label={`About ${n.writer.name}`}>
               <div className="xs-h">
                 <h2 className="xs">About the writer</h2>
-                <Link href={writerPath(n.writer)}>All novels</Link>
+                <Link prefetch={false} href={writerPath(n.writer)}>All novels</Link>
               </div>
-              <Link href={writerPath(n.writer)} className="nv-wr">
+              <Link prefetch={false} href={writerPath(n.writer)} className="nv-wr">
                 <span className="xav" style={{ "--av": avatarColor(n.writer.name) } as React.CSSProperties}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {n.writer.profile_pic ? <img src={mediaUrl(n.writer.profile_pic)} alt={writerText?.alt || n.writer.name} title={writerText?.title || undefined} width={52} height={52} loading="lazy" /> : initial(n.writer.name)}

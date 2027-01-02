@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Ico from "../Icons";
 import { canWarmPdf, downloadDrive, pdfFilename, warmPdfCache } from "@/lib/driveDownload";
 import { readerCommand, type DlInfo, type ReaderSpec } from "@/lib/readerBus";
+import { whenQuiet } from "@/lib/quiet";
 
 
 
@@ -23,25 +24,17 @@ export function ReadButton({ pid, driveId, title, totalPages, cover, dl, preload
       return;
     }
     // Most visitors of a novel page read it, so Google's viewer is loaded early — but only
-    // after the page is on screen and the visitor starts using it (first touch, scroll or
-    // key), so its heavy scripts never slow the novel page itself. Touching "Read" also
-    // starts it. Skipped on data-saver / 2G connections.
+    // after the page is on screen, the visitor has used it (touch, scroll or key) and then
+    // pauses for a moment (lib/quiet.ts). On many phones the viewer runs in the same process
+    // as our page, so starting it on top of a tap would make that tap feel stuck. It goes
+    // before ads and analytics. Skipped on data-saver / 2G connections.
     if (!preload || !canPreload()) return;
-    const evs = ["pointerdown", "touchstart", "scroll", "keydown", "mousemove"] as const;
-    let fired = false;
-    const go = () => {
-      if (fired) return;
-      fired = true;
-      evs.forEach((e) => window.removeEventListener(e, go));
-      setTimeout(warm, 400);
-    };
-    evs.forEach((e) => window.addEventListener(e, go, { passive: true, once: true }));
-    return () => evs.forEach((e) => window.removeEventListener(e, go));
+    return whenQuiet(warm, { order: 0, at: Infinity });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pid, preload]);
 
   return (
-    <button type="button" className="sp-btn sp-btn-read" aria-label={`${label}: ${title}`} onPointerEnter={warm} onTouchStart={warm} onFocus={warm} onClick={() => readerCommand("open", spec())}>
+    <button type="button" className="sp-btn sp-btn-read" aria-label={`${label}: ${title}`} onPointerEnter={(e) => e.pointerType === "mouse" && warm()} onClick={() => readerCommand("open", spec(), true)}>
       <Ico name="read" /> {label}
     </button>
   );
@@ -69,7 +62,7 @@ export function EpisodeList({ pid, title, cover, episodes, dl, downloads = true,
     drive.forEach((l, j) => items.push({ label: drive.length > 1 ? `${e.title} (${l.label || j + 1})` : e.title, driveId: l.driveId }));
   }
   const open = (driveId: string) =>
-    readerCommand("open", { key: `${pid}:ep`, pid, items, start: Math.max(0, items.findIndex((x) => x.driveId === driveId)), title, cover, totalPages: 0, dl: { site: dl?.site } });
+    readerCommand("open", { key: `${pid}:ep`, pid, items, start: Math.max(0, items.findIndex((x) => x.driveId === driveId)), title, cover, totalPages: 0, dl: { site: dl?.site } }, true);
   return (
     <section className="sp-episodes" aria-label={heading}>
       <h2 className="sp-episodes-title">
@@ -84,7 +77,7 @@ export function EpisodeList({ pid, title, cover, episodes, dl, downloads = true,
               {e.links.map((l, j) =>
                 l.driveId ? (
                   <span key={j} style={{ display: "contents" }}>
-                    <button type="button" className="sp-ep-btn sp-ep-read" onPointerEnter={() => readerCommand("preload", { key: `${pid}:ep`, pid, items, title, cover, totalPages: 0 })} onClick={() => open(l.driveId)}>
+                    <button type="button" className="sp-ep-btn sp-ep-read" onPointerEnter={(e) => e.pointerType === "mouse" && readerCommand("preload", { key: `${pid}:ep`, pid, items, title, cover, totalPages: 0 })} onClick={() => open(l.driveId)}>
                       <Ico name="read" /> {l.label || "Read"}
                     </button>
                     {downloads ? (

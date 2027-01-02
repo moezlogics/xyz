@@ -1,6 +1,7 @@
-import "@/styles/icons-site.css";
+import "@/styles/icons-base.css";
 import type { ReactNode } from "react";
 import HtmlShell from "@/components/HtmlShell";
+import IconSheet from "@/components/IconSheet";
 import AppShell from "@/components/xyz/AppShell";
 import Maintenance from "@/components/site/Maintenance";
 import ReaderHost from "@/components/reader/ReaderHost";
@@ -19,6 +20,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <AppShell>{children}</AppShell>
           {/* the novel reader stays alive while the visitor moves between pages */}
           <ReaderHost />
+          <IconSheet name="site" />
         </>
       )}
     </HtmlShell>

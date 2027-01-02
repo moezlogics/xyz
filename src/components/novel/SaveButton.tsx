@@ -36,7 +36,7 @@ export default function SaveButton({ card }: { card: PostCard }) {
         <div className="sp-save-toast" role="status">
           <span>{toast.msg}</span>
           {toast.link ? (
-            <Link href="/saved/" rel="nofollow">
+            <Link prefetch={false} href="/saved/" rel="nofollow">
               View list
             </Link>
           ) : null}

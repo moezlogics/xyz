@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { takeQueuedCommands, type ReaderCommand, type ReaderSpec } from "@/lib/readerBus";
 import { downloadDrive, pdfFilename } from "@/lib/driveDownload";
 
@@ -42,7 +43,12 @@ export default function ReaderHost() {
 
   useEffect(() => {
     takeQueuedCommands().forEach(handle);
-    const on = (e: Event) => handle((e as CustomEvent<ReaderCommand>).detail);
+    const on = (e: Event) => {
+      const c = (e as CustomEvent<ReaderCommand>).detail;
+      // a tap on "Read": show the reader now (React treats a custom event as not urgent)
+      if (c.type === "open" && c.tap) flushSync(() => handle(c));
+      else handle(c);
+    };
     window.addEventListener("kn-reader", on);
     return () => window.removeEventListener("kn-reader", on);
   }, [handle]);

@@ -26,13 +26,15 @@ export interface ReaderSpec {
 export interface ReaderCommand {
   type: "preload" | "open";
   spec: ReaderSpec;
+  /** sent straight from a tap */
+  tap?: boolean;
 }
 
 type W = Window & { __knReaderQueue?: ReaderCommand[]; __knReaderReady?: boolean };
 
-export function readerCommand(type: ReaderCommand["type"], spec: ReaderSpec) {
+export function readerCommand(type: ReaderCommand["type"], spec: ReaderSpec, tap = false) {
   const w = window as W;
-  const cmd = { type, spec };
+  const cmd = { type, spec, tap };
   // the host may not be listening yet on the very first render: queue it
   if (!w.__knReaderReady) (w.__knReaderQueue ??= []).push(cmd);
   else window.dispatchEvent(new CustomEvent<ReaderCommand>("kn-reader", { detail: cmd }));

@@ -2,6 +2,7 @@
 import "@/styles/text-reader.css";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { textBlocks, readMinutes, type TextBlock } from "@/lib/textBlocks";
+import { afterPaint } from "@/lib/quiet";
 import { loadUrduFont, urduFontReady, watchUrduFont } from "@/lib/urduFont";
 import { markDone, readDone, readProgress, saveProgress } from "@/lib/textProgress";
 import { countdown, releaseText, useClock } from "@/lib/episodeTime";
@@ -370,7 +371,8 @@ export default function TextReader({
   }, [onClose]);
 
   useEffect(() => {
-    document.body.classList.add("tr-open");
+    // the reader is painted first; hiding the page behind it restyles the whole page, so that follows
+    const cover = afterPaint(() => document.body.classList.add("tr-open"));
     scroller.current?.focus({ preventScroll: true });
     fetch("/api/track/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: pid, ev: "read" }), keepalive: true }).catch(() => {});
     const onPop = () => {
@@ -417,6 +419,7 @@ export default function TextReader({
     wake();
     document.addEventListener("visibilitychange", wake);
     return () => {
+      cover();
       document.body.classList.remove("tr-open");
       window.removeEventListener("popstate", onPop);
       document.removeEventListener("keydown", onKey, true);

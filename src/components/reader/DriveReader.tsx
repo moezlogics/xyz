@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getPrefs, savePrefs, type ReaderPrefs } from "@/lib/readerStore";
 import { drivePreviewUrl } from "@/lib/pdfConst";
 import { loadNote, saveNote } from "@/lib/notesStore";
+import { afterPaint } from "@/lib/quiet";
 
 /**
  * Reader = Google Drive's own PDF viewer inside our reader screen.
@@ -83,6 +84,10 @@ export default function DriveReader({ pid, items, requested, title, totalPages, 
     };
   }, [visible, pid]);
 
+  // opened without a preload: the bar and "Loading…" are painted before Google's frame starts
+  const [frame, setFrame] = useState(!visible);
+  useEffect(() => (frame ? undefined : afterPaint(() => setFrame(true))), [frame]);
+
   useEffect(() => {
     if (!visible) return;
     setSlow(false);
@@ -125,9 +130,14 @@ export default function DriveReader({ pid, items, requested, title, totalPages, 
   // open / close: phone back button, Esc, keep the screen awake
   useEffect(() => {
     if (!visible) return;
-    document.body.classList.add("reader-open");
-    if (location.hash !== "#read") history.pushState(history.state, "", `${location.pathname}${location.search}#read`);
-    fetch("/api/track/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: pid, ev: "read" }), keepalive: true }).catch(() => {});
+    // the reader covers the whole screen and is painted first, so the tap on "Read" is answered
+    // at once; hiding the page behind it (a restyle of the whole page) and the rest follow
+    const cancel = afterPaint(() => {
+      document.body.classList.add("reader-open");
+      if (location.hash !== "#read") history.pushState(history.state, "", `${location.pathname}${location.search}#read`);
+      fetch("/api/track/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: pid, ev: "read" }), keepalive: true }).catch(() => {});
+      wake();
+    });
     const onPop = () => {
       if (location.hash === "#read") return;
       setSheet(false);
@@ -151,9 +161,9 @@ export default function DriveReader({ pid, items, requested, title, totalPages, 
     let lock: WL | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<WL> } };
     const wake = () => nav.wakeLock && document.visibilityState === "visible" && nav.wakeLock.request("screen").then((l) => (lock = l)).catch(() => {});
-    wake();
     document.addEventListener("visibilitychange", wake);
     return () => {
+      cancel();
       document.body.classList.remove("reader-open");
       window.removeEventListener("popstate", onPop);
       document.removeEventListener("keydown", onKey);
@@ -213,7 +223,7 @@ export default function DriveReader({ pid, items, requested, title, totalPages, 
         {/* sandbox without "allow-popups": links inside the PDF cannot open new tabs or other sites.
             "storage-access": when the browser blocks third-party cookies, Google shows an
             "Allow cookies" button; this lets that button ask the browser for permission. */}
-        <iframe
+        {frame ? <iframe
           key={nonce}
           className="dr-frame"
           src={drivePreviewUrl(driveId)}
@@ -224,7 +234,7 @@ export default function DriveReader({ pid, items, requested, title, totalPages, 
             const n = nonce;
             setTimeout(() => setLoadedNonce(n), 800);
           }}
-        />
+        /> : null}
         {/* covers Google's "open in new window" button, so readers stay on our site */}
         <div className="dr-shield" aria-hidden="true" />
         {prefs.brightness < 1 ? <div className="dr-dim" style={{ opacity: 1 - prefs.brightness }} /> : null}

@@ -223,3 +223,9 @@ export function menuHref(url: string): string {
 export function postLink(slug: string): string {
   return `/${slug}/`;
 }
+
+/** Expected height on a phone of a long text block (see .kn-far in critical.css). */
+export function farHeight(html: string): React.CSSProperties {
+  const chars = html.replace(/<[^>]*>/g, "").length;
+  return { "--far": `${Math.round(60 + chars * 0.98)}px` } as React.CSSProperties;
+}

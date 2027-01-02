@@ -45,7 +45,7 @@ export default async function AppShell({ children }: { children: ReactNode }) {
           </div>
           <Logo name={name} logo={s.site_logo} />
           <div className="xa-side xa-end">
-            <Link href="/saved/" className="xa-ib" aria-label="Saved novels" title="Saved novels">
+            <Link prefetch={false} href="/saved/" className="xa-ib" aria-label="Saved novels" title="Saved novels">
               <Ic n="saved" />
             </Link>
           </div>
@@ -56,7 +56,7 @@ export default async function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <footer className="xf">
+      <footer className="xf kn-far" style={{ "--far": "265px" } as React.CSSProperties}>
         <div className="xf-in">
           <div className="xf-brand">
             <Link href="/" className="xf-b xs" prefetch={false}>

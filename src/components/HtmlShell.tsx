@@ -85,11 +85,12 @@ export default async function HtmlShell({ bodyClass, children }: { bodyClass: st
             )}
           </div>
         ) : null}
+        {/* fixed on the right edge; first in the page so it is painted with the first screen, not seconds later */}
+        <WhatsAppFab url={s.whatsapp_channel_url || ""} />
         <AdProvider config={adConfig}>
           {children}
         </AdProvider>
         <InstantNav />
-        <WhatsAppFab url={s.whatsapp_channel_url || ""} />
         {third.length ? <ThirdParty snippets={third} /> : null}
       </body>
     </html>
